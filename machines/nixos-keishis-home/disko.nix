@@ -1,47 +1,81 @@
-# ---
-# schema = "ext4-single-disk"
-# [placeholders]
-# mainDisk = "/dev/disk/by-id/ata-SPCC_Solid_State_Disk_1929007301229" 
-# ---
-# This file was automatically generated!
-# CHANGING this configuration requires wiping and reinstalling the machine
 {
-  boot.loader.grub = {
-    efiInstallAsRemovable = true;
-    efiSupport = true;
-  };
-
   disko.devices = {
-    disk = {
-      main = {
-        name = "main-6f6c8d94921340909e09b58fa909e812";
-        device = "/dev/disk/by-id/ata-SPCC_Solid_State_Disk_1929007301229";
-        type = "disk";
-        content = {
-          type = "gpt";
-          partitions = {
-            "boot" = {
-              size = "1M";
-              type = "EF02"; # for grub MBR
-              priority = 1;
+    disk.disk1 = {
+      type = "disk";
+      device = "/dev/disk/by-id/ata-SPCC_Solid_State_Disk_1929007301229";
+      content = {
+        type = "gpt";
+        partitions = {
+          ESP = {
+            size = "1G";
+            type = "EF00";
+            content = {
+              type = "filesystem";
+              format = "vfat";
+              mountpoint = "/boot";
+              mountOptions = [ "umask=0077" ];
+              extraArgs = [
+                "-n"
+                "BOOT"
+              ];
             };
-            ESP = {
-              type = "EF00";
-              size = "500M";
-              content = {
-                type = "filesystem";
-                format = "vfat";
-                mountpoint = "/boot";
-                mountOptions = [ "umask=0077" ];
-              };
+          };
+          lvm = {
+            size = "100%";
+            content = {
+              type = "lvm_pv";
+              vg = "pool";
             };
-            root = {
-              size = "100%";
-              content = {
-                type = "filesystem";
-                format = "ext4";
-                mountpoint = "/";
-              };
+          };
+        };
+      };
+    };
+    disk.disk2 = {
+      type = "disk";
+      device = "/dev/disk/by-id/ata-Samsung_SSD_860_EVO_500GB_S3YANB0M440193T";
+      content = {
+        type = "gpt";
+        partitions = {
+          lvm = {
+            size = "100%";
+            content = {
+              type = "lvm_pv";
+              vg = "pool";
+            };
+          };
+        };
+      };
+    };
+
+    lvm_vg.pool = {
+      type = "lvm_vg";
+      lvs = {
+        swap = {
+          size = "32G";
+          content = {
+            type = "swap";
+            randomEncryption = true;
+          };
+        };
+        root = {
+          size = "100%FREE";
+          content = {
+            type = "luks";
+            name = "unlocked";
+
+            enrollFido2 = true;
+            extraFido2EnrollArgs = [
+              "--fido2-with-client-pin=yes"
+              "--fido2-with-user-presence=yes"
+            ];
+
+            settings.allowDiscards = true;
+
+            content = {
+              type = "filesystem";
+              format = "ext4";
+              mountpoint = "/";
+              mountOptions = [ "noatime" ];
             };
           };
         };

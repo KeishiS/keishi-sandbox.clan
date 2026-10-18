@@ -1,7 +1,8 @@
+{ ... }:
 {
-  imports = [
+  imports = [ ../../modules/base ];
 
-  ];
+  networking.networkmanager.enable = true;
 
-  # New machine!
+  system.stateVersion = "26.05";
 }

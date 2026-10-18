@@ -4,8 +4,10 @@
   meta.domain = "clan";
 
   inventory.machines = {
-    # Define machines here.
-    # test-machine = { };
+    nixos-keishis-home = {
+      tags = [ "server" ];
+      deploy.targetHost = "root@192.168.100.18";
+    };
   };
 
   inventory.instances = {
@@ -14,25 +16,64 @@
     # SSH service for secure remote access to machines.
     # Generates persistent host keys and configures authorized keys.
     sshd = {
+
+      # 全端末でSSHサーバを有効化
       roles.server.tags.all = { };
-      roles.server.settings.authorizedKeys = {
-        # Insert the public key that you want to use for SSH access.
-        # All keys will have ssh access to all machines ("tags.all" means 'all machines').
-        # Alternatively set 'users.users.root.openssh.authorizedKeys.keys' in each machine
-        "admin-machine-1" = "PASTE_YOUR_KEY_HERE";
+      roles.server.settings = {
+        authorizedKeys = {
+          "yubikey" = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICLPYWxCTckCVdDiBpiKWE8omDndrvQhWkscX8uIyd1j";
+        };
+        certificate.enable = true;
       };
+
+      # 全端末でClanのSSHホストCAを信頼
+      roles.client.tags.all = { };
     };
 
-    # Docs: https://clan.lol/docs/unstable/services/official/users
-    # Root password management for all machines.
     user-root = {
-      module = {
-        name = "users";
-      };
-      roles.default.tags.all = { };
+      module.name = "users";
+
+      roles.default.tags = [ "all" ];
       roles.default.settings = {
         user = "root";
         prompt = true;
+      };
+    };
+
+    user-keishis = {
+      module.name = "users";
+
+      roles.default.tags = [ "all" ];
+      roles.default.settings = {
+        user = "keishis";
+        prompt = true;
+        share = true;
+
+        groups = [
+          "wheel"
+          "networkmanager"
+        ];
+
+        openssh.authorizedKeys.keys = [
+          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICLPYWxCTckCVdDiBpiKWE8omDndrvQhWkscX8uIyd1j"
+        ];
+      };
+    };
+
+    wifi = {
+      module.name = "wifi";
+      module.input = "clan-core";
+
+      roles.default.tags.all = { };
+      roles.default.settings.networks = {
+        home5g = {
+          keyMgmt = "wpa-psk";
+          autoConnect = true;
+        };
+        home6g = {
+          keyMgmt = "sae";
+          autoConnect = true;
+        };
       };
     };
 
