@@ -47,13 +47,13 @@
     enable = true;
     settings = {
       default_session = {
+        # セッション検索を無効化し、UWSM 経由で Hyprland を起動します。
         command = lib.mkDefault ''
           ${pkgs.tuigreet}/bin/tuigreet \
             --time \
             --asterisks \
-            --remember-session \
-            --sessions ${config.services.displayManager.sessionData.desktops}/share/wayland-sessions \
-            --xsessions ${config.services.displayManager.sessionData.desktops}/share/xsessions
+            --cmd '${lib.getExe config.programs.uwsm.package} start -e -D Hyprland hyprland.desktop' \
+            --sessions /dev/null
         '';
       };
     };

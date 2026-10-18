@@ -58,6 +58,15 @@
           "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICLPYWxCTckCVdDiBpiKWE8omDndrvQhWkscX8uIyd1j"
         ];
       };
+      roles.default.extraModules = [
+        (
+          { pkgs, ... }:
+          {
+            programs.zsh.enable = true;
+            users.users.keishis.shell = pkgs.zsh;
+          }
+        )
+      ];
     };
 
     wifi = {

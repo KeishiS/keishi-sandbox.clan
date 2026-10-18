@@ -40,6 +40,7 @@
     fd
     jq
     ripgrep
+    zsh
 
     openblas
   ];
