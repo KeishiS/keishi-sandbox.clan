@@ -60,10 +60,16 @@
       };
       roles.default.extraModules = [
         (
-          { pkgs, ... }:
+          {
+            config,
+            lib,
+            pkgs,
+            ...
+          }:
           {
             programs.zsh.enable = true;
             users.users.keishis.shell = pkgs.zsh;
+            users.users.keishis.extraGroups = lib.optional config.virtualisation.libvirtd.enable "libvirtd";
           }
         )
       ];

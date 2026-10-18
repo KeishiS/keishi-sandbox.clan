@@ -4,5 +4,6 @@
     ./yubikey.nix
     ./gui
     ./pinentry
+    ./virtualisation.nix
   ];
 }
