@@ -34,13 +34,15 @@
 
   services.gnome.gnome-keyring.enable = true;
 
+  # 1Password 本体と、ブラウザ連携に必要な権限付きヘルパー。
+  programs._1password-gui.enable = true;
+  nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "1password";
+
   services.pipewire = {
     enable = true;
     alsa.enable = true;
     alsa.support32Bit = true;
     pulse.enable = true;
-
-    wireplumber.enable = true;
   };
 
   services.greetd = {
@@ -61,15 +63,10 @@
   security.pam.services.greetd.enableGnomeKeyring = true;
 
   environment.systemPackages = with pkgs; [
-    swaynotificationcenter
-    wofi
     wl-clipboard
     grim
     slurp
     wdisplays
     brightnessctl
-    networkmanagerapplet
   ];
-  programs.waybar.enable = true;
-  programs.xwayland.enable = true;
 }

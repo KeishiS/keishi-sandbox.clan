@@ -3,7 +3,6 @@
   services.pcscd.enable = true;
 
   environment.systemPackages = with pkgs; [
-    gnupg
     pcsc-tools
   ];
 

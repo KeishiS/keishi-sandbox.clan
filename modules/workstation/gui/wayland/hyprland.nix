@@ -1,9 +1,9 @@
-{ pkgs, ... }:
 {
   programs.hyprland.enable = true;
-  programs.hyprlock.enable = true;
   programs.hyprland.withUWSM = true;
-  security.pam.services.hyprland.enableGnomeKeyring = true;
+
+  # Hyprlock 本体と Hypridle は Home Manager で管理し、認証だけを NixOS で設定。
+  security.pam.services.hyprlock = { };
 
   xdg.portal.config.hyprland = {
     default = [
@@ -14,8 +14,4 @@
     "org.freedesktop.impl.portal.ScreenCast" = [ "hyprland" ];
     "org.freedesktop.impl.portal.Screenshot" = [ "hyprland" ];
   };
-
-  environment.systemPackages = with pkgs; [
-    hyprpolkitagent
-  ];
 }

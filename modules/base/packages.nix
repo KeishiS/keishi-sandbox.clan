@@ -9,7 +9,6 @@
     alacritty.terminfo
     wezterm.terminfo
     lsof
-    curl
     wget
     nixfmt
     tmux
@@ -31,16 +30,12 @@
     yubikey-personalization # for using `ykchalresp`
     sops
 
-    gnused
-    gawk
-    gnugrep
     ps
     bat
     eza
     fd
     jq
     ripgrep
-    zsh
 
     openblas
   ];
