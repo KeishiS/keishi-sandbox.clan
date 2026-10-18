@@ -1,8 +1,9 @@
 { ... }:
 {
-  imports = [ ../../modules/base ];
-
-  networking.networkmanager.enable = true;
+  imports = [
+    ../../modules/base
+    ../../modules/workstation/desktop
+  ];
 
   system.stateVersion = "26.05";
 }

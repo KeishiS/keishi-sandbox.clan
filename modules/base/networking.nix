@@ -1,5 +1,7 @@
 { ... }:
 {
+  networking.networkmanager.enable = true;
+
   services.openssh.settings = {
     PermitRootLogin = "prohibit-password";
     PubkeyAuthentication = true;
