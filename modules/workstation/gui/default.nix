@@ -4,8 +4,26 @@
   pkgs,
   ...
 }:
+let
+  # 通常の Hyprland セッションを除き、UWSM 経由と i3 だけを表示。
+  sessions = pkgs.runCommand "login-sessions" { } ''
+    mkdir -p $out/wayland $out/x11
+    ln -s ${config.services.displayManager.sessionData.desktops}/share/wayland-sessions/hyprland-uwsm.desktop $out/wayland/
+    ln -s ${config.services.displayManager.sessionData.desktops}/share/xsessions/none+i3.desktop $out/x11/
+  '';
+
+  startXSession = pkgs.writeShellScript "start-xsession" ''
+    export XDG_SESSION_TYPE=x11
+    export XDG_CURRENT_DESKTOP=i3
+    # Xorg の引数と現在の端末の選択は、NixOS の startx に任せます。
+    exec ${pkgs.xinit}/bin/startx ${config.services.displayManager.sessionData.wrapper} "$@"
+  '';
+in
 {
-  imports = [ ./wayland/hyprland.nix ];
+  imports = [
+    ./wayland/hyprland.nix
+    ./x11/i3.nix
+  ];
 
   fonts = {
     fontDir.enable = true;
@@ -49,13 +67,16 @@
     enable = true;
     settings = {
       default_session = {
-        # セッション検索を無効化し、UWSM 経由で Hyprland を起動します。
+        # F3 でセッションを選択。未選択の場合は Hyprland を使用。
         command = lib.mkDefault ''
           ${pkgs.tuigreet}/bin/tuigreet \
             --time \
             --asterisks \
+            --remember-user-session \
             --cmd '${lib.getExe config.programs.uwsm.package} start -e -D Hyprland hyprland.desktop' \
-            --sessions /dev/null
+            --sessions ${sessions}/wayland \
+            --xsessions ${sessions}/x11 \
+            --xsession-wrapper ${startXSession}
         '';
       };
     };
