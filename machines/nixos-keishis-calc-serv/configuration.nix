@@ -2,6 +2,7 @@
 {
   imports = [
     ./storage.nix
+    ../../modules/workstation/desktop
   ];
 
   boot.kernelPackages = pkgs.linuxPackages_latest;
