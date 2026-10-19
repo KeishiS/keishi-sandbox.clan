@@ -3,7 +3,7 @@
 LenovoのCaddyで `https://key.keishi-sandbox.mytunnel.org` を受け、
 Vaultwardenの `127.0.0.1:8000` へ中継します。
 接続はLAN（`192.168.100.0/24`）とSSH経由に限定します。
-証明書はDynuのDNS認証で自動取得・更新するため、外部へのポート公開は不要です。
+証明書はDynuのDNS認証を使ってZeroSSLから自動取得・更新します。外部へのポート公開は不要です。
 
 == DNSと秘密情報
 
@@ -11,6 +11,15 @@ Vaultwardenの `127.0.0.1:8000` へ中継します。
 . LAN内のDNSまたはhostsで `key.keishi-sandbox.mytunnel.org` をこのIPへ向けます。
 . Dynuで配下のTXTレコードを操作できるAPIキーを用意します。
   認証用の `_acme-challenge.key.keishi-sandbox.mytunnel.org` は公開DNSから参照できる必要があります。
+. https://app.zerossl.com/developer[ZeroSSLのDeveloper画面]でEAB認証情報を生成します。
+  EABは証明書発行用アカウントとの紐付けに使う認証情報で、通常のAPIキーとは別です。
+  リポジトリ外の `zerossl.env` に次の形式で保存し、権限を600にします。
+
+[source,sh]
+----
+LEGO_EAB_KID=取得したKey_ID
+LEGO_EAB_HMAC=取得したHMAC_Key
+----
 
 旧 `vwEnv` から秘密情報だけを環境変数ファイルへ移します。
 対象は `ADMIN_TOKEN`、`SMTP_PASSWORD`、`SSO_CLIENT_SECRET`、
@@ -24,11 +33,13 @@ Clanリポジトリで、ファイルのパスを置き換えて実行します�
 ----
 clan vars set nixos-keishis-lenovo vaultwarden/environment < /path/to/vaultwarden.env
 clan vars set nixos-keishis-lenovo acme-dynu/api-key
+clan vars set nixos-keishis-lenovo acme-zerossl/environment < /path/to/zerossl.env
 clan vars check nixos-keishis-lenovo
 ----
 
 2番目の入力欄にはAPIキーの値だけを入力します。DDNS更新用パスワードとは別です。
 `vars set` は値を暗号化して保存し、Gitへコミットします。
+登録済みのVaultwarden・Dynuの値は再登録不要です。
 
 == 切り替え前の準備
 
@@ -71,6 +82,13 @@ systemctl status acme-key.keishi-sandbox.mytunnel.org.service caddy.service vaul
 ----
 
 証明書の取得に失敗した場合は、`acme-order-renew-key.keishi-sandbox.mytunnel.org.service` のログを確認します。
+発行元の切り替え後は、Lenovoで次のコマンドを実行し、ZeroSSLの証明書になったことも確認します。
+
+[source,sh]
+----
+sudo openssl x509 -in /var/lib/acme/key.keishi-sandbox.mytunnel.org/cert.pem -noout -issuer -dates
+----
+
 LAN内の端末からHTTPS接続を確認します。
 
 [source,sh]
