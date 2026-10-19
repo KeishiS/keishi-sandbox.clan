@@ -36,7 +36,7 @@ in
       SSO_ENABLED = true;
       SSO_ONLY = false;
       SSO_SIGNUPS_MATCH_EMAIL = true;
-      SSO_AUTHORITY = "https://id.sandi05.com/oauth2/openid/vaultwarden";
+      SSO_AUTHORITY = "${config.services.kanidm.client.settings.uri}/oauth2/openid/vaultwarden";
       SSO_SCOPES = "email profile";
       SSO_PKCE = true;
       SSO_CLIENT_ID = "vaultwarden";
@@ -57,10 +57,6 @@ in
       message = "Vaultwardenには1.37.4以降のセキュリティ修正版を使用してください。";
     }
   ];
-
-  # 既存データとNFS上のバックアップの所有者を維持。
-  users.users.vaultwarden.uid = 951;
-  users.groups.vaultwarden.gid = 951;
 
   # 起動時は実行せず、標準の毎日23時のタイマーで実行。
   # NFSを確実にマウントしてから書き込み、ローカルへの誤保存を防ぐ。

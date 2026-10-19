@@ -3,6 +3,9 @@
   meta.name = "keishi-sandbox";
   meta.domain = "clan";
 
+  modules.nfs = ./clanServices/nfs;
+  modules.kanidm = ./clanServices/kanidm;
+
   inventory.machines = {
     nixos-keishis-home = {
       tags = [ "auth-client" ];
@@ -12,6 +15,11 @@
     nixos-keishis-lenovo = {
       tags = [ "auth-client" ];
       deploy.targetHost = "root@192.168.100.17";
+    };
+
+    nixos-keishis-calc-serv = {
+      tags = [ "auth-server" ];
+      deploy.targetHost = "root@192.168.100.20";
     };
   };
 
@@ -29,16 +37,94 @@
       roles.default.extraModules = [ ./modules/services/avahi.nix ];
     };
 
-    nfs-client = {
-      module.name = "importer";
-      roles.default.tags = [ "auth-client" ];
-      roles.default.extraModules = [ ./modules/services/nfs-client.nix ];
+    nfs = {
+      module = {
+        name = "nfs";
+        input = "self";
+      };
+      roles.server.machines.nixos-keishis-calc-serv = { };
+      roles.server.settings = {
+        address = "calc-serv.sandi05.com";
+        allowedNetwork = "192.168.100.0/24";
+        directories = [
+          "/storage"
+          "/users"
+        ];
+      };
+      roles.client.tags = [ "auth-client" ];
     };
 
-    kanidm-client = {
+    # NFSの保存先とアプリ実行端末で、ファイル所有者のUID/GIDを揃える。
+    vaultwarden-account = {
       module.name = "importer";
-      roles.default.tags = [ "auth-client" ];
-      roles.default.extraModules = [ ./modules/services/kanidm-client.nix ];
+      roles.default = {
+        extraModules = [ ./modules/service-accounts/vaultwarden.nix ];
+        machines = {
+          nixos-keishis-lenovo = { };
+          nixos-keishis-calc-serv = { };
+        };
+      };
+    };
+
+    nextcloud-account = {
+      module.name = "importer";
+      roles.default = {
+        extraModules = [ ./modules/service-accounts/nextcloud.nix ];
+        machines.nixos-keishis-calc-serv = { };
+      };
+    };
+
+    jellyfin-account = {
+      module.name = "importer";
+      roles.default = {
+        extraModules = [ ./modules/service-accounts/jellyfin.nix ];
+        machines.nixos-keishis-calc-serv = { };
+      };
+    };
+
+    nextcloud-media-archive-account = {
+      module.name = "importer";
+      roles.default = {
+        extraModules = [ ./modules/service-accounts/nextcloud-media-archive.nix ];
+        machines.nixos-keishis-calc-serv = { };
+      };
+    };
+
+    kanidm = {
+      module = {
+        name = "kanidm";
+        input = "self";
+      };
+
+      roles.server = {
+        tags = [ "auth-server" ];
+        settings = {
+          domain = "id.keishi-sandbox.mytunnel.org";
+          address = "192.168.100.20";
+          backendDomain = "id-backend.keishi-sandbox.mytunnel.org";
+        };
+        extraModules = [ ./modules/identity/kanidm ];
+      };
+
+      roles.client = {
+        tags = [ "auth-client" ];
+        settings = {
+          allowedLoginGroups = [ "server-users" ];
+          homeDirectory = "/users";
+        };
+        machines.nixos-keishis-calc-serv.settings = {
+          createHome = true;
+          hsmType = "tpm_if_possible";
+        };
+      };
+
+      roles.proxy = {
+        machines.nixos-keishis-lenovo = { };
+        settings = {
+          address = "192.168.100.17";
+          allowedNetworks = [ "192.168.100.0/24" ];
+        };
+      };
     };
 
     # Docs: https://clan.lol/docs/services/official/sshd

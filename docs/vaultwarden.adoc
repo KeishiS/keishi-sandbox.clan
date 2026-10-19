@@ -64,6 +64,8 @@ clan vars check nixos-keishis-lenovo
 
 CaddyのLAN制限だけではn100経由の公開を防げないため、旧nginxの転送も廃止します。
 KanidmのクライアントID・シークレットは維持します。
+現在の認証先は `https://id.keishi-sandbox.mytunnel.org` です。
+calc-servの移行に伴うドメイン変更とパスキー再登録は link:calc-serv.adoc[calc-servの移行手順]に従います。
 
 == 適用と確認
 

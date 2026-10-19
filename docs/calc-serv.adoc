@@ -1,0 +1,161 @@
+= calc-servの移行
+
+Clanでの端末名は `nixos-keishis-calc-serv` です。
+現在の対象は基本設定、NFS、Kanidmとメール送信です。HTTPSの入口はLenovoのCaddyに置きます。
+Nextcloud・Koyomado・Renkan・LLM転送・Tailscale・GUI・agent-sandboxは未移行で、
+この構成を適用すると停止します。実機への適用はまだ行っていません。
+
+== ディスクとNFS
+
+ディスク構成とマウント設定は、Clanが自動で読み込む `machines/nixos-keishis-calc-serv/disko.nix` にまとめます。
+OS用のEFI・LVM・LUKS・暗号化swapと、5台のBtrfs RAID1C3を定義しています。
+`/`・`/boot`・`/storage`・`/users`・`/sandbox` のマウント設定はdiskoが生成します。
+`hardware-configuration.nix` はカーネルモジュールなど、`storage.nix` はscrub・管理ツールを管理します。
+共有ファイル用のUID/GIDは `modules/service-accounts` に定義し、`clan.nix` のimporterで必要な端末へ適用します。
+既存環境への適用では、旧disko設定と同じパーティションラベルとLVM名でディスクを参照します。
+
+再構築時は各ディスクのby-idを確認し、LUKS用のパスワードを `/tmp/luks.key` に権限600で用意します。
+初期化すると既存データが消去されるため、データ復元が必要です。
+通常の `clan machines update` では初期化せず、diskoから生成した起動・マウント設定を適用します。
+
+`clanServices/nfs` でserver/clientを定義します。
+公開先は `calc-serv.sandi05.com:/storage` と `:/users` のままです。
+serverはLANからのTCP 2049のみ許可し、データ領域のマウント後に公開します。
+calc-servには `auth-client` タグを付けません。共有元を自身へNFSマウントする必要がないためです。
+
+== Kanidmと証明書
+
+既存DBを引き継ぎ、URLを `https://id.keishi-sandbox.mytunnel.org` に変更します。
+`clanServices/kanidm` でserver・client・proxyの役割を定義し、`clan.nix` で端末へ割り当てます。
+グループ・OAuth2アプリの定義は `modules/identity/kanidm` に置き、server役割に適用します。
+calc-servではCaddyを起動しません。
+
+[source,text]
+----
+id.keishi-sandbox.mytunnel.org:443
+  → LenovoのCaddy（192.168.100.17）
+  → calc-servのKanidm（192.168.100.20:8443、TLS）
+----
+
+公開URLをLAN内のDNSまたはhostsで `192.168.100.17` へ向けます。
+Clanの認証クライアントとcalc-servにはhosts設定を含めています。
+CaddyはLANとSSH経由からのみ接続でき、calc-servの8443番はLenovoからのみ許可します。
+中継時は証明書のホスト名を検証します。
+ホームの作成はcalc-servのclient役割で `createHome = true` を指定します。
+認証サーバーを移動しても、ホームの作成先は変わりません。NFSマウントは各クライアント側で行います。
+
+証明書は両端末でDynuのDNS認証を使い、ZeroSSLから取得します。
+Lenovoは公開用、calc-servは中継用の `id-backend.keishi-sandbox.mytunnel.org` を取得します。
+中継用の名前は証明書の検証に使い、公開DNSにIPアドレスを登録する必要はありません。
+両方の `_acme-challenge` TXTレコードをDynuで操作できる必要があります。
+Cloudflareの認証情報は不要です。
+
+=== ドメイン変更の影響
+
+ドメイン変更により既存パスキーは使用できなくなり、再登録が必要です。
+適用前に `idm_admin` のパスワードと利用者の認証情報を再設定する手順を確認します。
+現在のNixOSモジュールは、Kanidm起動前に `kanidmd domain rename` を実行します。
+別途手動でDBを初期化したり、domain renameを重ねて実行したりする必要はありません。
+
+VaultwardenとClanのKanidmクライアントは新URLへ変更済みです。
+秘密情報の環境変数ファイルやVaultwardenの `config.json` に旧 `SSO_AUTHORITY` が残る場合は更新します。
+未移行アプリは再開時にOIDCの接続先を新URLへ変更します。
+詳細は https://kanidm.github.io/kanidm/stable/domain_rename.html[Kanidmのドメイン変更手順]を参照してください。
+
+== 認証情報
+
+Clan varsへ登録する値は次のとおりです。既存の秘密情報は同じ値を引き継ぎます。
+
+[cols="2,3",options="header"]
+|===
+|登録先 |内容
+|`acme-dynu/api-key` |DynuのDNS APIキー
+|`acme-zerossl/environment` |`LEGO_EAB_KID` と `LEGO_EAB_HMAC` の環境変数ファイル
+|`kanidm/admin-password` |旧 `kanidm-admin` の値
+|`kanidm/idm-admin-password` |旧 `kanidm-idm-admin` の値
+|`kanidm/mail-sender-config` |旧 `kanidm-mail-sender` のTOML全体
+|`kanidm/marginalis-client-secret` |旧MarginalisのOIDCクライアントシークレット
+|`kanidm/renkan-client-secret` |旧RenkanのOIDCクライアントシークレット
+|===
+
+登録例です。ファイルはリポジトリ外で権限600にし、登録先とパスを置き換えます。
+
+[source,sh]
+----
+clan vars set nixos-keishis-calc-serv kanidm/admin-password < /path/to/admin-password
+clan vars set nixos-keishis-calc-serv acme-dynu/api-key < /path/to/dynu-api-key
+clan vars set nixos-keishis-calc-serv acme-zerossl/environment < /path/to/zerossl.env
+----
+
+LenovoのDynu・ZeroSSL認証情報は登録済みのものを使います。calc-servにも登録が必要です。
+`zerossl.env` の形式は link:vaultwarden.adoc[Vaultwardenの移行手順]を参照してください。
+
+旧Kanidmの `server-users` とOAuth2設定を移しています。
+移行中に既存エントリを削除しないよう、provisionの `autoRemove` は無効です。
+Marginalis・Renkan本体は未移行ですが、認証側の設定は保持します。
+
+== 適用前の確認
+
+バックアップは作成済みで、Nextcloud・Renkanの一時停止は了承済みです。
+SSH接続先（`clan.nix` の `deploy.targetHost`）は利用者が設定します。
+
+. SSH接続先を確定し、既存SSHホスト秘密鍵をClanへ引き継ぎます。公開鍵は登録済みです。
+. 上記の秘密情報と、Clanのユーザー・Wi-Fiなどのvarsを準備します。
+. 冒頭に記載した、その他の未移行サービスの停止も確認します。
+. パスキーの再登録手段と、新URLの名前解決を確認します。
+
+既存の `/etc/ssh/ssh_host_ed25519_key` を手元のリポジトリ外へ安全にコピーし、
+権限を600にします。次のパスを置き換え、対応する公開鍵の指紋を確認します。
+
+[source,sh]
+----
+ssh-keygen -y -f /path/to/ssh_host_ed25519_key | ssh-keygen -lf -
+----
+
+登録済み公開鍵の指紋は `SHA256:qwMwTKwyEsQz6fcULRtA21GOTY5vYytX7VgrdQy/E2s` です。
+一致することを確認してから登録します。`vars set` は秘密情報を暗号化して保存し、Gitへコミットします。
+
+[source,sh]
+----
+clan vars set nixos-keishis-calc-serv openssh/ssh.id_ed25519 < /path/to/ssh_host_ed25519_key
+----
+
+上記のサービス用の秘密情報を登録してから、残るvarsを生成・確認し、実機用の構成をビルドします。
+`vars generate` の入力要求には、引き継ぐ既存の値を使用します。
+
+[source,sh]
+----
+clan vars generate nixos-keishis-calc-serv
+clan vars check nixos-keishis-calc-serv
+nix build .#nixosConfigurations.nixos-keishis-calc-serv.config.system.build.toplevel --no-link
+nix build .#nixosConfigurations.nixos-keishis-lenovo.config.system.build.toplevel --no-link
+----
+
+SSHホスト秘密鍵を登録する前に `clan vars generate` を実行すると、鍵が新しく生成される可能性があります。
+SSH接続先・秘密鍵・秘密情報の準備が完了するまでは、実機へ適用しません。
+起動確認時は、既存LUKS領域を解除できる状態で再起動します。
+
+== 適用と確認
+
+準備後、calc-servを先に適用して中継先を起動し、続いてLenovoと他の認証クライアントを更新します。
+切り替え中はKanidmへのログインとSSOが一時的に使えません。
+
+[source,sh]
+----
+clan machines update nixos-keishis-calc-serv
+clan machines update nixos-keishis-lenovo
+clan machines update nixos-keishis-home
+----
+
+calc-servではKanidmと中継用証明書、LenovoではCaddyと公開用証明書の状態を確認します。
+Lenovoから中継先と公開URLの両方へ接続します。証明書検証を無効化する `-k` は付けません。
+
+[source,sh]
+----
+curl --fail --resolve id-backend.keishi-sandbox.mytunnel.org:8443:192.168.100.20 \
+  https://id-backend.keishi-sandbox.mytunnel.org:8443/status
+curl --fail https://id.keishi-sandbox.mytunnel.org/status
+----
+
+管理者ログイン、利用者のパスキー再登録、VaultwardenのSSOを順に確認します。
+旧n100の `id.sandi05.com` 中継設定は廃止します。

@@ -2,23 +2,39 @@
 
 `clan.nix` で共通設定とサービスの適用先を管理します。
 `modules/base` は全端末、`modules/services` は指定した端末に importer で適用します。
+`modules/service-accounts` は、端末間で共有するサービス用ユーザー・グループの定義です。
+`clanServices` はserver/clientなどの役割を持つ独自Clanサービスです。
 `machines` はハードウェアや専用サービスなど端末固有の設定です。
 専用サービスは、その端末の `configuration.nix` から読み込みます。
 
 == NFS・認証
 
-`auth-client` タグを付けた端末には、`nfs-client` と `kanidm-client` を適用します。
+`auth-client` タグを付けた端末には、NFSとKanidmのclient役割を適用します。
+NFSのserver役割は `nixos-keishis-calc-serv` に割り当てます。
 対象端末は `calc-serv.sandi05.com` の `/storage` と `/users` を
 アクセス時にNFSマウントします。自動マウントにはsystemdを使います。
 接続開始の待ち時間は30秒です。接続後の通信断では、データ保護のため
 `hard` マウントが応答を待つので、ファイル操作が停止する場合があります。
 
-Kanidmは `https://id.sandi05.com` に接続し、`server-users` に所属する
+Kanidmは `https://id.keishi-sandbox.mytunnel.org` に接続し、`server-users` に所属する
 POSIXアカウントのログインとSSH公開鍵の取得に使います。
-ホームの実体 `/users/<uuid>` と別名リンク `/users/<name>` は
-NFSサーバー側で用意します。クライアントでは作成しません。
+ホームの実体 `/users/<uuid>` と別名リンク `/users/<name>` は、
+calc-servのclient役割で `createHome = true` を指定して作成します。
+ほかの端末では作成しません。
 ローカルの `keishis` は引き続き `/home/keishis` を使います。
 SSHのパスワード認証は無効のままです。
+HTTPSの入口はLenovoのCaddyに集約し、calc-servのKanidmへTLSで中継します。
+公開用と中継用の証明書は、共通の `modules/services/acme-dynu.nix` で取得します。
+
+Kanidmのserver役割は `auth-server` タグのcalc-serv、proxy役割はLenovoに割り当てます。
+接続先と役割の割り当ては `clan.nix`、役割ごとの処理は `clanServices/kanidm`、
+グループ・OAuth2アプリの定義は `modules/identity/kanidm` で管理します。
+認証サーバーとホームの保存先は、別々の端末に指定できます。
+
+サービス用のUID・GIDは `modules/service-accounts` にまとめ、
+`clan.nix` の各 `*-account` インスタンスで適用先を指定します。
+アプリを別端末へ移す場合は、そのアカウントの適用先も変更し、NFSの保存先は残します。
+アプリ本体とNFSの設定は別途適用します。
 
 == Vaultwarden
 
@@ -30,6 +46,8 @@ HTTPSの中継設定は同じ端末の `caddy` に置きます。
 初回移行とSSH経由の接続方法は link:docs/vaultwarden.adoc[移行手順] に記載しています。
 
 == 適用・確認
+
+calc-servの移行状況と必要な準備は link:docs/calc-serv.adoc[calc-servの移行] に記載しています。
 
 設定を適用するには、対象の端末名を指定します。Lenovoの場合は次を実行します。
 
