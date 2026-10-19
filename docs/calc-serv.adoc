@@ -70,7 +70,7 @@ Clan varsへ登録する値は次のとおりです。既存の秘密情報は�
 |===
 |登録先 |内容
 |`acme-dynu/api-key` |DynuのDNS APIキー（Lenovoと共有）
-|`acme-zerossl/environment` |`LEGO_EAB_KID` と `LEGO_EAB_HMAC` の環境変数ファイル
+|`acme-zerossl/environment` |`LEGO_EAB_KID` と `LEGO_EAB_HMAC` の環境変数ファイル（Lenovoと共有）
 |`kanidm/admin-password` |旧 `kanidm-admin` の値
 |`kanidm/idm-admin-password` |旧 `kanidm-idm-admin` の値
 |`kanidm/mail-sender-config` |旧 `kanidm-mail-sender` のTOML全体
@@ -83,12 +83,10 @@ Clan varsへ登録する値は次のとおりです。既存の秘密情報は�
 [source,sh]
 ----
 clan vars set nixos-keishis-calc-serv kanidm/admin-password < /path/to/admin-password
-clan vars set nixos-keishis-calc-serv acme-zerossl/environment < /path/to/zerossl.env
 ----
 
-DynuのAPIキーは `share = true` で共有します。共有先に登録済みならcalc-servへの再登録は不要です。
+DynuのAPIキーとZeroSSLのEAB認証情報は `share = true` で共有します。共有先に登録済みならcalc-servへの再登録は不要です。
 端末別の登録から切り替える場合は、link:vaultwarden.adoc[Vaultwardenの移行手順]に従い、既存の値を一度だけ共有先へ登録します。
-ZeroSSLのEAB認証情報は端末ごとの管理を続けるため、calc-servにも登録します。
 `zerossl.env` の形式は link:vaultwarden.adoc[Vaultwardenの移行手順]を参照してください。
 
 旧Kanidmの `server-users` とOAuth2設定を移しています。

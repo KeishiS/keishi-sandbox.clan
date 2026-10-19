@@ -8,10 +8,13 @@
       persist = true;
     };
   };
-  clan.core.vars.generators.acme-zerossl.prompts.environment = {
-    description = "ZeroSSL EAB credentials (LEGO_EAB_KID and LEGO_EAB_HMAC)";
-    type = "multiline-hidden";
-    persist = true;
+  clan.core.vars.generators.acme-zerossl = {
+    share = true;
+    prompts.environment = {
+      description = "ZeroSSL EAB credentials (LEGO_EAB_KID and LEGO_EAB_HMAC)";
+      type = "multiline-hidden";
+      persist = true;
+    };
   };
 
   # DNS-01認証なので、証明書の取得・更新に外部からのHTTP接続は不要。
