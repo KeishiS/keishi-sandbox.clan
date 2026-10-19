@@ -1,9 +1,12 @@
 { config, ... }:
 {
-  clan.core.vars.generators.acme-dynu.prompts.api-key = {
-    description = "Dynu DNS API Key";
-    type = "hidden";
-    persist = true;
+  clan.core.vars.generators.acme-dynu = {
+    share = true;
+    prompts.api-key = {
+      description = "Dynu DNS API Key";
+      type = "hidden";
+      persist = true;
+    };
   };
   clan.core.vars.generators.acme-zerossl.prompts.environment = {
     description = "ZeroSSL EAB credentials (LEGO_EAB_KID and LEGO_EAB_HMAC)";

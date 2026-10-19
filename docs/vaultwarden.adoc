@@ -39,7 +39,21 @@ clan vars check nixos-keishis-lenovo
 
 2番目の入力欄にはAPIキーの値だけを入力します。DDNS更新用パスワードとは別です。
 `vars set` は値を暗号化して保存し、Gitへコミットします。
-登録済みのVaultwarden・Dynuの値は再登録不要です。
+登録済みのVaultwardenの値は再登録不要です。
+
+DynuのAPIキーは `share = true` でLenovoとcalc-servに共有します。
+端末別の登録から切り替える際は、上記の `acme-dynu/api-key` のコマンドで既存の値を一度だけ共有先へ登録します。
+`share` の変更だけでは、端末別の値は共有先へ移動しません。共有先に登録後は端末ごとの再登録は不要です。
+次のコマンドで両端末の共有キーへのアクセスを整え、登録状態を確認します。
+calc-servの既存SSHホスト秘密鍵は、この操作より先に登録します。
+
+[source,sh]
+----
+clan vars generate nixos-keishis-lenovo --generator acme-dynu
+clan vars generate nixos-keishis-calc-serv --generator acme-dynu
+clan vars check nixos-keishis-lenovo
+clan vars check nixos-keishis-calc-serv
+----
 
 == 切り替え前の準備
 
