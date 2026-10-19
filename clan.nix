@@ -8,6 +8,11 @@
       tags = [ "server" ];
       deploy.targetHost = "root@192.168.100.18";
     };
+
+    nixos-keishis-lenovo = {
+      tags = [ "server" ];
+      deploy.targetHost = "nixos-keishis-lenovo";
+    };
   };
 
   inventory.instances = {
@@ -36,7 +41,7 @@
       roles.default.tags = [ "all" ];
       roles.default.settings = {
         user = "root";
-        prompt = true;
+        prompt = true; # openssl rand -base64 128 | tr -dc 'A-Za-z0-9' | head -c 64; echo
       };
     };
 
