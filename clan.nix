@@ -11,7 +11,7 @@
 
     nixos-keishis-lenovo = {
       tags = [ "auth-client" ];
-      deploy.targetHost = "nixos-keishis-lenovo";
+      deploy.targetHost = "root@192.168.100.17";
     };
   };
 
