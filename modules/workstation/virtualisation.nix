@@ -1,5 +1,8 @@
 { pkgs, ... }:
 {
+  # USB 機器を SPICE 経由で VM に転送するためのヘルパー
+  virtualisation.spiceUSBRedirection.enable = true;
+
   virtualisation.libvirtd = {
     enable = true;
     qemu = {
