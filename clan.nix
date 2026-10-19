@@ -19,7 +19,7 @@
 
     nixos-keishis-calc-serv = {
       tags = [ "auth-server" ];
-      deploy.targetHost = "root@192.168.100.20";
+      deploy.targetHost = "root@nixos-keishis-calc-serv.local";
     };
   };
 
