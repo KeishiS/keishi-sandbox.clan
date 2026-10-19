@@ -1,9 +1,41 @@
 = calc-servの移行
 
 Clanでの端末名は `nixos-keishis-calc-serv` です。
-現在の対象は基本設定、NFS、Kanidmとメール送信、Tailscale、GUI、agent-sandboxです。HTTPSの入口はLenovoのCaddyに置きます。
+現在の対象は基本設定、NFS、Kanidmとメール送信、Tailscale、GUI、GPU関連ツール、agent-sandboxです。HTTPSの入口はLenovoのCaddyに置きます。
 Nextcloud・Koyomado・Renkan・LLM転送は未移行で、
 この構成を適用すると停止します。実機への適用はまだ行っていません。
+
+== GPU
+
+2026年10月19日に、実機のPCI情報とカーネルが公開する情報から次の2基を確認しました。
+どちらも `amdgpu` ドライバーを使用しています。
+
+[cols="2,3,2",options="header"]
+|===
+|用途 |機器 |PCI ID
+|拡張カード |ASRock Radeon RX 6650 XT Challenger D OC（8GB） |`1002:73ef`、サブシステム `1849:5236`
+|CPU内蔵GPU |AMD Ryzen 7 9700XのRadeon Graphics（Granite Ridge） |`1002:13c0`
+|===
+
+`machines/nixos-keishis-calc-serv/configuration.nix` で、旧設定の `clinfo`、
+`rocmPackages.rocminfo`、`rocmPackages.rocm-smi` と、機器確認用の `pciutils` を導入します。
+`clinfo` はOpenCLの計算デバイス、`rocminfo` はROCmの計算デバイス、
+`rocm-smi` はGPUの状態を確認するツールです。OpenCL用の `rocmPackages.clr.icd` は設定済みです。
+旧設定の `texliveFull` は移行対象に含めません。
+
+適用後、GPUデバイスにアクセスできる実機の通常シェルで確認します。
+
+[source,sh]
+----
+lspci -nnk -d 1002:73ef
+lspci -nnk -d 1002:13c0
+clinfo -l
+rocminfo
+rocm-smi
+----
+
+今回の機器確認は、GPU計算や各ツールの実行成功を確認したものではありません。
+調査用サンドボックスには `/dev/dri` が公開されておらず、GPUを使う動作確認は未実施です。
 
 == agent-sandbox
 

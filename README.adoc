@@ -7,6 +7,13 @@
 `machines` はハードウェアや専用サービスなど端末固有の設定です。
 専用サービスは、その端末の `configuration.nix` から読み込みます。
 
+全端末の既定エディターはVimです。`modules/base/editors.nix` で導入し、
+`EDITOR` と `VISUAL` を `vim` に設定します。
+
+全端末のSSHサーバーで `StreamLocalBindUnlink = "yes"` を設定します。
+GPGエージェントなどのソケット転送では、転送先に残ったUnixソケットを待受開始前に削除します。
+設定は `modules/base/networking.nix` に置きます。
+
 == NFS・認証
 
 `auth-client` タグを付けた端末には、NFSとKanidmのclient役割を適用します。

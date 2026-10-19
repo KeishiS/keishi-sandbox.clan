@@ -9,6 +9,13 @@
   boot.kernelPackages = pkgs.linuxPackages_latest;
   hardware.graphics.extraPackages = [ pkgs.rocmPackages.clr.icd ];
 
+  environment.systemPackages = with pkgs; [
+    clinfo
+    pciutils
+    rocmPackages.rocminfo
+    rocmPackages.rocm-smi
+  ];
+
   services.tailscale = {
     enable = true;
     openFirewall = true;

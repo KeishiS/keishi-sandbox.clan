@@ -7,6 +7,8 @@
     PubkeyAuthentication = true;
     PasswordAuthentication = false;
     KbdInteractiveAuthentication = false;
+    # GPG-agent等の転送先に残ったUnixソケットを、待受開始前に削除
+    StreamLocalBindUnlink = "yes";
   };
 
   services.fail2ban = {
