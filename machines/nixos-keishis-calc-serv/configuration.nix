@@ -3,9 +3,11 @@
   imports = [
     ./storage.nix
     ../../modules/workstation/desktop
+    ./agent-sandbox
   ];
 
   boot.kernelPackages = pkgs.linuxPackages_latest;
+  hardware.graphics.extraPackages = [ pkgs.rocmPackages.clr.icd ];
 
   services.tailscale = {
     enable = true;

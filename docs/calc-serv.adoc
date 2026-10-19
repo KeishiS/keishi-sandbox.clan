@@ -1,9 +1,16 @@
 = calc-servの移行
 
 Clanでの端末名は `nixos-keishis-calc-serv` です。
-現在の対象は基本設定、NFS、Kanidmとメール送信、Tailscaleです。HTTPSの入口はLenovoのCaddyに置きます。
-Nextcloud・Koyomado・Renkan・LLM転送・GUI・agent-sandboxは未移行で、
+現在の対象は基本設定、NFS、Kanidmとメール送信、Tailscale、GUI、agent-sandboxです。HTTPSの入口はLenovoのCaddyに置きます。
+Nextcloud・Koyomado・Renkan・LLM転送は未移行で、
 この構成を適用すると停止します。実機への適用はまだ行っていません。
+
+== agent-sandbox
+
+calc-serv専用の設定は `machines/nixos-keishis-calc-serv/agent-sandbox/` に置きます。
+既存の `/sandbox/by-uid/<uid>` を専用ホームとして保持し、プロジェクトだけを選んで公開します。
+セッションごとのビルド・キャッシュ領域は終了時に削除します。
+初期化・プロファイル移行・GPU/KVM・worktreeの使い方は link:agent-sandbox.adoc[エージェント環境] を参照してください。
 
 == Tailscale
 

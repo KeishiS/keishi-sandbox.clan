@@ -48,6 +48,7 @@ HTTPSの中継設定は同じ端末の `caddy` に置きます。
 == 適用・確認
 
 calc-servの移行状況と必要な準備は link:docs/calc-serv.adoc[calc-servの移行] に記載しています。
+calc-serv専用の `agent-sandbox` は link:docs/agent-sandbox.adoc[エージェント環境] を参照してください。
 
 設定を適用するには、対象の端末名を指定します。Lenovoの場合は次を実行します。
 

@@ -1,0 +1,178 @@
+= calc-servのエージェント環境
+
+`agent-sandbox` はcalc-serv専用のbubblewrap環境です。
+設定とスクリプトは `machines/nixos-keishis-calc-serv/agent-sandbox/` にあります。
+この手順は旧dotfiles側の案内を置き換えます。Home Managerの更新はホスト側で行い、
+プロジェクトは `/workspace` へ付け替えず元の絶対パスで公開します。
+実行者のUID/GIDとネットワークを使い、選択したプロジェクトと専用ホームを公開します。
+実ホーム、他プロジェクト、`/storage` はマウントしません。
+CPU・メモリ・プロセス数の制限は設けません。
+
+== 保存先と寿命
+
+[cols="2,3",options="header"]
+|===
+|保存先 |扱い
+|`/sandbox/by-uid/<uid>` |永続する専用ホーム。既存のagent-sandboxと同じ場所。
+|`/sandbox/projects/<uid>/<project>` |永続するプロジェクト。ソースや未コミットの変更を保持。
+|実ホームの `Gits/<project>` |従来の配置も利用可能。選択したプロジェクトだけ公開。
+|`/sandbox/sessions/<uid>/session.*` |セッション用のビルド・キャッシュ・一時領域。終了後に削除。
+|`/nix/store` |ホストと共有し、読み取り専用で公開。ホストのNix daemon経由でビルド。
+|===
+
+専用ホーム内の設定・認証情報・変更は、同じユーザーの全セッションで共有します。
+ここにプロジェクトを置くと全セッションから見えるため、ソースはprojectsまたはGitsに置きます。
+ネットワークはホストと共通で、localhostのサービスにも接続できます。
+Nix storeも共有するため、そこに格納されたソースは他のセッションからも読めます。
+
+== 初期化とホームの更新
+
+calc-servにログインできるすべての一般ユーザーが利用できます。
+アカウント名や所属グループによる利用制限はありません。
+`agent-sandbox` と `agent-home-switch` は利用者本人が実行し、rootでの実行は拒否します。
+NixOS設定の適用後、管理者が利用者ごとに保存先を一度準備します。
+ユーザー名またはUIDを指定でき、ローカル・KanidmのアカウントをNSSで解決します。
+
+[source,sh]
+----
+# 管理者が実行する。keishisは対象ユーザーの名前またはUIDに置き換える。
+sudo agent-sandbox-prepare keishis
+----
+
+rootシェルでは `agent-sandbox-prepare keishis` と実行します。
+指定したユーザーのUID・プライマリGIDで、専用ホーム・projects・sessionsの領域を権限700で作ります。
+既存ホームを削除したり、内部の所有権を再帰的に変更したりはしません。
+準備済みの領域に対して再実行しても、既存データを保持します。
+利用者向けの専用sudoルールや `agent-sandbox --init` は設けません。
+通常の起動・ホーム更新・セッションの後始末は、利用者本人の権限で実行します。
+領域が未準備の場合は、管理者が実行するコマンドをエラーメッセージで案内します。
+ホームを設定する前でも、Nix・Git・Bashは利用できます。
+
+管理者による準備後、Home Managerの更新は利用者本人が隔離環境の外から実行します。
+従来の `dotfiles/NixOS/home/agent` を使う場合、そのflakeが復号済みである必要があります。
+`homeConfigurations.sandbox` が `AGENT_SANDBOX_HOME` をホームとして使い、
+`home.username = "agent"` となる構成を指定します。
+
+[source,sh]
+----
+# 初回、または従来のプロファイル参照を修復する場合
+agent-home-switch --migrate /path/to/dotfiles/NixOS/home/agent
+
+# 以降の通常の更新
+agent-home-switch /path/to/dotfiles/NixOS/home/agent
+----
+
+`.nix-profile` は専用ホーム内の `.local/state/nix/profiles/profile` を参照します。
+ホストと隔離環境でホームの絶対パスを揃え、プロファイルをGC rootとして登録します。
+開始時のプロファイルはセッション側にもGC rootを作り、実行中の削除を防ぎます。
+ホーム設定自体は共有するため、更新後は新しいセッションを起動してください。
+旧セッションは移行前に終了してください。古い壊れた参照は検査用に専用ホーム内へ保存します。
+実ホームの認証情報は自動コピーしません。必要な認証は専用ホーム側で設定します。
+
+== 起動と並列作業
+
+projectsまたはGitsの直下のディレクトリを、1プロジェクトとして扱います。
+Git worktreeと共通の `.git` は、この境界の中にまとめて置きます。
+
+[source,sh]
+----
+cd /sandbox/projects/"$(id -u)"
+git clone <repository-url> example
+cd example
+git worktree add .worktrees/agent-a -b agent/a
+cd .worktrees/agent-a
+
+agent-sandbox
+agent-sandbox --gpu
+agent-sandbox --kvm
+agent-sandbox --gpu --kvm -- nix develop
+----
+
+同じプロジェクトのworktree同士は見えます。編集先の分離はGit worktreeで行い、
+別プロジェクトの隔離はbubblewrapのマウントで行います。
+作業ディレクトリとその絶対パスは維持するため、Gitの共通メタデータも解決できます。
+共通メタデータがプロジェクト外にあるworktreeは起動時に拒否します。
+
+継続したいセッションは、ホスト側のtmuxやZellijの中で起動します。
+detachやSSH切断だけでは終了しません。シェルまたは指定コマンドが終了すると、
+残った子プロセスも終了し、セッション用ディレクトリを削除します。
+
+== ビルド生成物の削除
+
+`TMPDIR`・`XDG_CACHE_HOME`・`XDG_RUNTIME_DIR` はセッション領域を指します。
+Cargoのtarget/buildディレクトリ、Goのビルドキャッシュ、npm・pip・ccache・sccacheのキャッシュも同様です。
+専用ホームやプロジェクトへ直接書くツールの生成物は、明示的に保存先を変える必要があります。
+
+[source,sh]
+----
+# 隔離環境の中で実行
+cmake -S . -B "$AGENT_BUILD_DIR/cmake"
+cmake --build "$AGENT_BUILD_DIR/cmake"
+go build -o "$AGENT_BUILD_DIR/app" .
+pnpm install --store-dir "$XDG_CACHE_HOME/pnpm/store"
+----
+
+プロジェクト内の決まった場所へ書くツールには `--scratch` を使います。
+指定先は、起動時の作業ディレクトリ配下にある既存のディレクトリに限ります。
+Git管理対象のファイルを含む場所、`.git`、重複・包含する指定は拒否します。
+
+[source,sh]
+----
+# ホスト側で作成し、.gitignoreにも追加しておく
+mkdir -p node_modules .next
+agent-sandbox --scratch node_modules --scratch .next -- nix develop
+----
+
+隔離環境では指定先が空の一時領域として見え、書いたものは終了時に消えます。
+元々その場所にあったホスト側のファイルは隠れるだけで、削除しません。
+既存の `target` や `node_modules` を自動的に掃除することもありません。
+
+Nixのビルド結果・依存パッケージは `/nix/store` に残ります。
+これらはホストの定期GCの対象です。`result` などのGC rootやHome Managerの旧世代から
+参照されているものは残るため、セッション終了によって全種類の生成物が消えるわけではありません。
+
+強制電源断やラッパーのSIGKILLで残ったセッションは、ホストで次を実行して削除します。
+ロック中の稼働セッションは削除しません。
+
+[source,sh]
+----
+agent-sandbox --clean
+----
+
+== GPUとKVM
+
+通常はGPU・KVMのデバイスを公開しません。
+`--gpu` はcalc-servのAMD GPU向けに `/dev/kfd` とrenderノード、読み取り専用のsysfsとドライバーを公開します。
+`--kvm` は `/dev/kvm` を公開します。権限不足やデバイス不在は起動時にエラーにします。
+ローカルの `keishis` はGPU用に `render`・`video` グループに所属します。
+他の利用者がGPUを使う場合は、ホスト側で必要なデバイスアクセス権を設定してください。
+グループ変更後はログインし直します。
+現在のNixOS標準ルールでは `/dev/kvm` は `0666` のため、`kvm` グループへの所属は不要です。
+`--kvm` は実際の読み書き権限を確認してからデバイスを公開します。
+
+ROCmやQEMUなどプロジェクト固有のツールは `flake.nix` の開発環境で用意します。
+GPUは複数セッションで共有し、使用量の調停は行いません。
+VMのネットワークにはQEMUのユーザーモードネットワークを使えます。
+TAP・ブリッジ・ホストのlibvirtソケットは公開しません。
+VMディスクを `$AGENT_BUILD_DIR` に置くと終了時に削除され、プロジェクト内に置くと永続化されます。
+
+== 検証
+
+次のビルドは、3つのコマンドのBash構文とShellCheckも検査します。
+未追跡ファイルも含めて評価できるよう `path:.` を指定します。
+
+[source,sh]
+----
+nix build path:.#nixosConfigurations.nixos-keishis-calc-serv.config.system.build.agent-sandbox \
+  path:.#nixosConfigurations.nixos-keishis-calc-serv.config.system.build.agent-sandbox-prepare \
+  path:.#nixosConfigurations.nixos-keishis-calc-serv.config.system.build.agent-home-switch --no-link
+bash machines/nixos-keishis-calc-serv/agent-sandbox/tests/prepare.sh
+bash machines/nixos-keishis-calc-serv/agent-sandbox/tests/integration.sh
+----
+
+管理者用コマンドのテストはroot・NSSの確認部分を模擬し、対象ユーザーの領域作成と不正な呼び出しの拒否を確認します。
+統合テストはbubblewrapとGitを必要とし、使い捨てのディレクトリを名前空間内の `/sandbox` へ割り当てます。
+実際のホーム・プロジェクトを変更せず、可視範囲・永続化・生成物削除・終了処理・worktreeなどを確認します。
+`AGENT_SANDBOX_TEST_PYTHON` にPython 3の実行パスを渡すとPTYでジョブ制御も確認します。
+`AGENT_SANDBOX_TEST_DAEMON=1` でホストのNix daemonへの読み取り確認も追加できます。
+実機では適用後、`--gpu` での計算と `--kvm` でのVM起動を別途確認します。
