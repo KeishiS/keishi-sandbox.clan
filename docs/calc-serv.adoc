@@ -1,9 +1,27 @@
 = calc-servの移行
 
 Clanでの端末名は `nixos-keishis-calc-serv` です。
-現在の対象は基本設定、NFS、Kanidmとメール送信です。HTTPSの入口はLenovoのCaddyに置きます。
-Nextcloud・Koyomado・Renkan・LLM転送・Tailscale・GUI・agent-sandboxは未移行で、
+現在の対象は基本設定、NFS、Kanidmとメール送信、Tailscaleです。HTTPSの入口はLenovoのCaddyに置きます。
+Nextcloud・Koyomado・Renkan・LLM転送・GUI・agent-sandboxは未移行で、
 この構成を適用すると停止します。実機への適用はまだ行っていません。
+
+== Tailscale
+
+`machines/nixos-keishis-calc-serv/configuration.nix` でNixOS標準の `services.tailscale` を設定します。
+通常のTUNインターフェース `tailscale0` を使い、接続用のUDPポートを開けます。
+DNSを上書きしない設定は `extraSetFlags = [ "--accept-dns=false" ]` で適用します。
+旧設定の `extraUpFlags` は `authKeyFile` を指定した場合にしか適用されないため、ここでは使いません。
+
+既存環境への更新では `/var/lib/tailscale` の参加状態を引き継ぎます。
+認証キーの追加登録は不要です。再インストールなどで参加状態がない場合は、適用後に実機で認証します。
+
+[source,sh]
+----
+sudo tailscale up --accept-dns=false
+----
+
+適用後は `tailscale status` と `tailscale ping <接続先>` で参加状態と疎通を確認します。
+Clanの端末名と旧ホスト名は異なるため、管理画面でも端末名と既存端末の継続利用を確認してください。
 
 == ディスクとNFS
 

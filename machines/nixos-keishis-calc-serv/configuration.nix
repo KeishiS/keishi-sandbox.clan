@@ -6,6 +6,13 @@
   ];
 
   boot.kernelPackages = pkgs.linuxPackages_latest;
+
+  services.tailscale = {
+    enable = true;
+    openFirewall = true;
+    extraSetFlags = [ "--accept-dns=false" ];
+  };
+
   users.users.keishis = {
     uid = 1000;
     extraGroups = [
