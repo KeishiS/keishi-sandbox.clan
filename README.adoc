@@ -1,0 +1,43 @@
+= Clan設定
+
+`clan.nix` で共通設定とサービスの適用先を管理します。
+`modules/base` は全端末、`modules/services` は指定した端末に importer で適用します。
+`machines` はハードウェアなど端末固有の設定です。
+
+== NFS・認証
+
+`auth-client` タグを付けた端末には、`nfs-client` と `kanidm-client` を適用します。
+対象端末は `calc-serv.sandi05.com` の `/storage` と `/users` を
+アクセス時にNFSマウントします。自動マウントにはsystemdを使います。
+接続開始の待ち時間は30秒です。接続後の通信断では、データ保護のため
+`hard` マウントが応答を待つので、ファイル操作が停止する場合があります。
+
+Kanidmは `https://id.sandi05.com` に接続し、`server-users` に所属する
+POSIXアカウントのログインとSSH公開鍵の取得に使います。
+ホームの実体 `/users/<uuid>` と別名リンク `/users/<name>` は
+NFSサーバー側で用意します。クライアントでは作成しません。
+ローカルの `keishis` は引き続き `/home/keishis` を使います。
+SSHのパスワード認証は無効のままです。
+
+設定を適用するには、対象の端末名を指定します。Lenovoの場合は次を実行します。
+
+[source,sh]
+----
+clan machines update nixos-keishis-lenovo
+----
+
+適用後、対象端末で自動マウントと認証サービスを確認します。
+
+[source,sh]
+----
+systemctl status storage.automount users.automount kanidm-unixd.service --no-pager
+ls /storage /users
+findmnt -t nfs,nfs4
+kanidm-unix status
+getent passwd agent
+id agent
+----
+
+`agent` は確認したいKanidmのPOSIXアカウント名に置き換えます。
+表示されたホームが存在することを確認し、そのユーザーでSSHログインを試します。
+ユーザー・グループの名前解決だけでは、ログイン許可の確認にはなりません。

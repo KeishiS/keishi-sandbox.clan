@@ -5,12 +5,12 @@
 
   inventory.machines = {
     nixos-keishis-home = {
-      tags = [ ];
+      tags = [ "auth-client" ];
       deploy.targetHost = "root@192.168.100.18";
     };
 
     nixos-keishis-lenovo = {
-      tags = [ ];
+      tags = [ "auth-client" ];
       deploy.targetHost = "nixos-keishis-lenovo";
     };
   };
@@ -27,6 +27,18 @@
       module.name = "importer";
       roles.default.tags = [ "all" ];
       roles.default.extraModules = [ ./modules/services/avahi.nix ];
+    };
+
+    nfs-client = {
+      module.name = "importer";
+      roles.default.tags = [ "auth-client" ];
+      roles.default.extraModules = [ ./modules/services/nfs-client.nix ];
+    };
+
+    kanidm-client = {
+      module.name = "importer";
+      roles.default.tags = [ "auth-client" ];
+      roles.default.extraModules = [ ./modules/services/kanidm-client.nix ];
     };
 
     # Docs: https://clan.lol/docs/services/official/sshd
