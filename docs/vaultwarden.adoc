@@ -70,12 +70,12 @@ clan vars check nixos-keishis-calc-serv
 旧URLを閉じる前に、マスターパスワードと2要素認証・回復コードを確認します。
 ドメイン変更により、WebAuthnのキー・パスキーは再登録が必要になる場合があります。
 
-旧dotfiles側の次の変更も、各端末へ適用します。
+次の変更も、各端末へ適用します。
 
 [cols="1,3",options="header"]
 |===
 |端末 |変更内容
-|n100 |`NixOS/hosts/n100/nginx.nix`：旧URLの転送廃止（HTTP 410）
+|n100 |link:n100.adoc[n100の移行]：旧URLの転送廃止（HTTP 404、TLS接続拒否）
 |calc-serv |`NixOS/hosts/calc-serv/kanidm.nix`：SSOのリダイレクト先・入口を新URLへ変更
 |===
 

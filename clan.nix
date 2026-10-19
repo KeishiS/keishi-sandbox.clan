@@ -21,6 +21,11 @@
       tags = [ "auth-server" ];
       deploy.targetHost = "root@nixos-keishis-calc-serv.local";
     };
+
+    nixos-keishis-n100 = {
+      tags = [ ];
+      deploy.targetHost = "root@192.168.100.31";
+    };
   };
 
   inventory.instances = {

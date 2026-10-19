@@ -52,6 +52,12 @@ HTTPSの中継設定は同じ端末の `caddy` に置きます。
 証明書はDynuのDNS認証を使ってZeroSSLから取得します。
 初回移行とSSH経由の接続方法は link:docs/vaultwarden.adoc[移行手順] に記載しています。
 
+== n100
+
+n100は外部公開用の端末です。Caddyで `sandi05.com` に接続確認用の静的HTMLだけを配信し、
+NFS・Kanidmのクライアントにはしません。旧アプリへの中継はすべて廃止します。
+準備と公開範囲は link:docs/n100.adoc[n100の移行手順] を参照してください。
+
 == 適用・確認
 
 calc-servの移行状況と必要な準備は link:docs/calc-serv.adoc[calc-servの移行] に記載しています。
