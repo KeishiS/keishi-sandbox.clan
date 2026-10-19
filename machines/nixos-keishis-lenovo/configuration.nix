@@ -1,5 +1,10 @@
 { pkgs, ... }:
 {
+  imports = [
+    ./caddy
+    ./vaultwarden
+  ];
+
   # nixpkgs の最新カーネル系列を使用。
   boot.kernelPackages = pkgs.linuxPackages_latest;
 

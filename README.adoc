@@ -2,7 +2,8 @@
 
 `clan.nix` で共通設定とサービスの適用先を管理します。
 `modules/base` は全端末、`modules/services` は指定した端末に importer で適用します。
-`machines` はハードウェアなど端末固有の設定です。
+`machines` はハードウェアや専用サービスなど端末固有の設定です。
+専用サービスは、その端末の `configuration.nix` から読み込みます。
 
 == NFS・認証
 
@@ -18,6 +19,17 @@ POSIXアカウントのログインとSSH公開鍵の取得に使います。
 NFSサーバー側で用意します。クライアントでは作成しません。
 ローカルの `keishis` は引き続き `/home/keishis` を使います。
 SSHのパスワード認証は無効のままです。
+
+== Vaultwarden
+
+LenovoでVaultwardenとCaddyを動かし、LAN内から
+`https://key.keishi-sandbox.mytunnel.org` に接続します。
+Vaultwarden本体の設定は `machines/nixos-keishis-lenovo/vaultwarden`、
+HTTPSの中継設定は同じ端末の `caddy` に置きます。
+証明書はDynuのDNS認証で取得します。
+初回移行とSSH経由の接続方法は link:docs/vaultwarden.adoc[移行手順] に記載しています。
+
+== 適用・確認
 
 設定を適用するには、対象の端末名を指定します。Lenovoの場合は次を実行します。
 

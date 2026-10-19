@@ -1,0 +1,112 @@
+= Vaultwardenの移行
+
+LenovoのCaddyで `https://key.keishi-sandbox.mytunnel.org` を受け、
+Vaultwardenの `127.0.0.1:8000` へ中継します。
+接続はLAN（`192.168.100.0/24`）とSSH経由に限定します。
+証明書はDynuのDNS認証で自動取得・更新するため、外部へのポート公開は不要です。
+
+== DNSと秘密情報
+
+. LenovoのIPを `192.168.100.17` に固定します。
+. LAN内のDNSまたはhostsで `key.keishi-sandbox.mytunnel.org` をこのIPへ向けます。
+. Dynuで配下のTXTレコードを操作できるAPIキーを用意します。
+  認証用の `_acme-challenge.key.keishi-sandbox.mytunnel.org` は公開DNSから参照できる必要があります。
+
+旧 `vwEnv` から秘密情報だけを環境変数ファイルへ移します。
+対象は `ADMIN_TOKEN`、`SMTP_PASSWORD`、`SSO_CLIENT_SECRET`、
+`PUSH_INSTALLATION_ID`、`PUSH_INSTALLATION_KEY` などです。
+`DOMAIN` や `ROCKET_ADDRESS` はNix側を上書きするため含めません。
+ファイルはリポジトリ外に置き、所有者だけが読める権限にします。
+
+Clanリポジトリで、ファイルのパスを置き換えて実行します。
+
+[source,sh]
+----
+clan vars set nixos-keishis-lenovo vaultwarden/environment < /path/to/vaultwarden.env
+clan vars set nixos-keishis-lenovo acme-dynu/api-key
+clan vars check nixos-keishis-lenovo
+----
+
+2番目の入力欄にはAPIキーの値だけを入力します。DDNS更新用パスワードとは別です。
+`vars set` は値を暗号化して保存し、Gitへコミットします。
+
+== 切り替え前の準備
+
+既存の `/var/lib/vaultwarden`（UID・GID 951）を引き継ぎます。
+データがなければ、起動前にDB・添付ファイル・鍵をバックアップから復元します。
+移行前のバックアップは、動作確認が終わるまで保管してください。
+
+`config.json` がある場合、その値が環境変数より優先されます。
+必要な値をNix設定または秘密情報のファイルへ移し、サービス停止中に別名で保管します。
+
+旧URLを閉じる前に、マスターパスワードと2要素認証・回復コードを確認します。
+ドメイン変更により、WebAuthnのキー・パスキーは再登録が必要になる場合があります。
+
+旧dotfiles側の次の変更も、各端末へ適用します。
+
+[cols="1,3",options="header"]
+|===
+|端末 |変更内容
+|n100 |`NixOS/hosts/n100/nginx.nix`：旧URLの転送廃止（HTTP 410）
+|calc-serv |`NixOS/hosts/calc-serv/kanidm.nix`：SSOのリダイレクト先・入口を新URLへ変更
+|===
+
+CaddyのLAN制限だけではn100経由の公開を防げないため、旧nginxの転送も廃止します。
+KanidmのクライアントID・シークレットは維持します。
+
+== 適用と確認
+
+Clanリポジトリで適用します。
+
+[source,sh]
+----
+clan machines update nixos-keishis-lenovo
+----
+
+Lenovoでサービスの状態を確認します。
+
+[source,sh]
+----
+systemctl status acme-key.keishi-sandbox.mytunnel.org.service caddy.service vaultwarden.service --no-pager
+----
+
+証明書の取得に失敗した場合は、`acme-order-renew-key.keishi-sandbox.mytunnel.org.service` のログを確認します。
+LAN内の端末からHTTPS接続を確認します。
+
+[source,sh]
+----
+curl --fail --resolve key.keishi-sandbox.mytunnel.org:443:192.168.100.17 \
+  https://key.keishi-sandbox.mytunnel.org/alive
+----
+
+BitwardenクライアントのサーバーURLを変更し、保管庫・添付ファイル・SSO・同期を確認します。
+旧URLがHTTP 410になることも確認します。
+
+== バックアップ
+
+毎日23時、NFSマウント後に `/storage/vaultwarden/backup` へ保存します。
+calc-serv側でUID・GID 951に読み書きを許可してください。
+世代管理は行わないため、移行前のバックアップは別途保管します。
+復旧にはClanの秘密情報も必要です。
+
+初回はLenovoで手動実行し、保存結果を確認します。
+
+[source,sh]
+----
+sudo systemctl start backup-vaultwarden.service
+systemctl status backup-vaultwarden.service --no-pager
+sudo -u vaultwarden stat /storage/vaultwarden/backup/db.sqlite3
+----
+
+== SSH経由の接続
+
+手元で、接続先をLenovoへ到達できるSSH設定名などに置き換えて実行します。
+
+[source,sh]
+----
+ssh -N -D 127.0.0.1:1080 -o ExitOnForwardFailure=yes keishis@SSH接続先
+----
+
+ブラウザのSOCKS v5プロキシを `127.0.0.1:1080` に設定し、DNSもプロキシ経由にします。
+LAN内と同じURLを使います。ブラウザの他の通信もSSH経由になります。
+デスクトップ・モバイルアプリには、この設定は適用されません。
