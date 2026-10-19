@@ -1,29 +1,40 @@
 {
   # Ensure this is unique among all clans you want to use.
-  meta.name = "keishis-sandbox";
+  meta.name = "keishi-sandbox";
   meta.domain = "clan";
 
   inventory.machines = {
     nixos-keishis-home = {
-      tags = [ "server" ];
+      tags = [ ];
       deploy.targetHost = "root@192.168.100.18";
     };
 
     nixos-keishis-lenovo = {
-      tags = [ "server" ];
+      tags = [ ];
       deploy.targetHost = "nixos-keishis-lenovo";
     };
   };
 
   inventory.instances = {
 
+    base = {
+      module.name = "importer";
+      roles.default.tags = [ "all" ];
+      roles.default.extraModules = [ ./modules/base ];
+    };
+
+    avahi = {
+      module.name = "importer";
+      roles.default.tags = [ "all" ];
+      roles.default.extraModules = [ ./modules/services/avahi.nix ];
+    };
+
     # Docs: https://clan.lol/docs/services/official/sshd
     # SSH service for secure remote access to machines.
     # Generates persistent host keys and configures authorized keys.
     sshd = {
 
-      # 全端末でSSHサーバを有効化
-      roles.server.tags.all = { };
+      roles.server.tags = [ "all" ];
       roles.server.settings = {
         authorizedKeys = {
           "yubikey" = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICLPYWxCTckCVdDiBpiKWE8omDndrvQhWkscX8uIyd1j";
@@ -84,7 +95,7 @@
       module.name = "wifi";
       module.input = "clan-core";
 
-      roles.default.tags.all = { };
+      roles.default.tags = [ "all" ];
       roles.default.settings.networks = {
         home5g = {
           keyMgmt = "wpa-psk";
