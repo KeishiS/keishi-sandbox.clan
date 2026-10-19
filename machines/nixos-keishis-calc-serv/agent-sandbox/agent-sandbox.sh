@@ -7,7 +7,7 @@ usage() {
 Usage: agent-sandbox [--gpu] [--kvm] [--scratch RELATIVE_DIR]... [-- COMMAND...]
        agent-sandbox --clean
 
-Run from a project below /sandbox/projects/<uid> or your real home's Gits directory.
+Run from a project below /sandbox/projects/<uid>.
 --scratch overlays an existing, untracked directory with disposable session data.
 --clean removes abandoned sessions only; live sessions are locked and skipped.
 EOF
@@ -72,18 +72,10 @@ clean_sessions() {
 if (( clean )); then clean_sessions; exit 0; fi
 
 cwd=$(pwd -P)
-project=
-roots=("$projects")
-if [[ -d $HOME/Gits ]]; then roots+=("$(realpath -e -- "$HOME/Gits")"); fi
-for base in "${roots[@]}"; do
-    [[ $cwd == "$base/"* ]] || continue
-    relative=${cwd#"$base/"}
-    project="$base/${relative%%/*}"
-    break
-done
-[[ -n $project && -d $project && ! -L $project ]] || die 'run inside a project under /sandbox/projects/<uid> or ~/Gits'
-[[ $project != /storage && $project != /storage/* ]] || die '/storage projects are not supported'
-[[ $project != "$sandbox_home" && $project != "$sandbox_home/"* ]] || die 'keep projects outside the persistent sandbox home'
+[[ $cwd == "$projects/"* ]] || die "run inside a project under $projects"
+relative=${cwd#"$projects/"}
+project="$projects/${relative%%/*}"
+[[ -d $project && ! -L $project ]] || die "invalid project directory: $project"
 
 # A linked worktree also needs its common Git directory, within this project.
 if git -C "$cwd" rev-parse --git-dir >/dev/null 2>&1; then

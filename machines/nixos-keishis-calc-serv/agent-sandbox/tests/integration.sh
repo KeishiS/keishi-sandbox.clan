@@ -58,13 +58,13 @@ project_root="$AGENT_SANDBOX_ROOT/projects/$caller_uid"
 session_root="$AGENT_SANDBOX_ROOT/sessions/$caller_uid"
 project="$project_root/first project"
 second_project="$project_root/second"
-legacy_project="$host_home/Gits/legacy"
+outside_project="$host_home/Gits/outside"
+similar_root_project="${project_root}-suffix/outside"
 mkdir -p "$sandbox_home" "$session_root" "$project" "$second_project" \
-    "$legacy_project" "$host_home/Gits/other" "$fixture/storage" "$fixture/bin"
+    "$outside_project" "$similar_root_project" "$fixture/storage" "$fixture/bin"
 chmod 700 "$sandbox_home" "$session_root" "$project_root"
 printf 'host-private\n' > "$host_home/private-marker"
 printf 'other-project\n' > "$second_project/private-marker"
-printf 'other-legacy-project\n' > "$host_home/Gits/other/private-marker"
 printf 'storage-private\n' > "$fixture/storage/private-marker"
 printf 'persistent-home\n' > "$sandbox_home/home-marker"
 
@@ -115,6 +115,19 @@ expect_failure() {
     if run "$@" > "$fixture/failure-output" 2>&1; then
         cat "$fixture/failure-output" >&2
         fail "$description unexpectedly succeeded"
+    fi
+    assert_clean
+    pass "$description"
+}
+
+expect_project_rejected() {
+    local description=$1 cwd=$2
+    if run "$cwd" -- "$bash_bin" -c : > "$fixture/failure-output" 2>&1; then
+        fail "$description unexpectedly succeeded"
+    fi
+    if [[ $(< "$fixture/failure-output") != *"run inside a project under $project_root"* ]]; then
+        cat "$fixture/failure-output" >&2
+        fail "$description failed for an unrelated reason"
     fi
     assert_clean
     pass "$description"
@@ -186,16 +199,14 @@ assert_clean
     fail 'session cleanup followed a symlink into the persistent project'
 pass 'read-only build trees reclaimed without modifying persistent symlink targets'
 
-# Ordinary ~/Gits projects are supported without publishing the rest of HOME.
-git -C "$legacy_project" init -q
-run "$legacy_project" -- "$bash_bin" -eu -c '
-    [[ $PWD == "$1" && -d .git ]]
-    [[ ! -e "$2/private-marker" && ! -e "$2/Gits/other/private-marker" ]]
-    printf saved > source
-' test "$legacy_project" "$host_home"
-[[ -f $legacy_project/source ]] || fail 'legacy project write lost'
-assert_clean
-pass 'legacy HOME/Gits project only'
+# Only descendants of a project in this user's designated root are accepted.
+# Resolve cwd physically so an in-root symlink cannot publish an outside project.
+git -C "$outside_project" init -q
+ln -s "$outside_project" "$project_root/outside-link"
+expect_project_rejected 'HOME/Gits project rejected' "$outside_project"
+expect_project_rejected 'project root itself rejected' "$project_root"
+expect_project_rejected 'similar UID prefix outside project root rejected' "$similar_root_project"
+expect_project_rejected 'project symlink outside project root rejected' "$project_root/outside-link"
 
 # Preserve the dedicated HOME path and its profile link chain between sessions.
 bash_store=${bash_bin%/bin/bash}
