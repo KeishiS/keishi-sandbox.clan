@@ -1,7 +1,52 @@
+{ pkgs, ... }:
 {
   imports = [
-
+    ../../modules/workstation/laptop
+    ./fingerprint.nix
+    ./virtual-camera.nix
   ];
 
-  # New machine!
+  boot.kernelPackages = pkgs.linuxPackages_latest;
+
+  networking.networkmanager.wifi = {
+    macAddress = "stable";
+    powersave = false;
+  };
+  services.libinput.enable = true;
+  services.fwupd.enable = true;
+
+  hardware.keyboard.qmk.enable = true;
+  users.users.keishis.extraGroups = [ "plugdev" ];
+
+  virtualisation.podman = {
+    enable = true;
+    dockerCompat = true;
+    defaultNetwork.settings.dns_enabled = true;
+  };
+  programs.virt-manager.enable = true;
+
+  services.tailscale = {
+    enable = true;
+    openFirewall = true;
+    extraSetFlags = [ "--accept-dns=false" ];
+  };
+
+  environment.systemPackages = with pkgs; [
+    distrobox
+    pciutils
+    podman-compose
+    qmk
+    remmina
+    usbutils
+  ];
+
+  systemd.sleep.settings.Sleep = {
+    AllowHibernation = false;
+    AllowHybridSleep = false;
+    AllowSuspendThenHibernate = false;
+  };
+
+  # 段階移行中は端末名を省略した一括更新から除外。
+  clan.core.deployment.requireExplicitUpdate = true;
+  system.stateVersion = "26.05";
 }

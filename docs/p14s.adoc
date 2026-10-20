@@ -1,0 +1,191 @@
+= p14sの段階移行
+
+Clanでの端末名は `nixos-keishis-p14s` です。
+今回は、実機で確認したハードウェア、ディスク・暗号化、FIDO2による起動時の復号、
+指紋認証、OBS用仮想カメラ、QMK、コンテナ・仮想マシン関連ツール、Tailscaleを移行します。
+実機への適用と再起動は、この変更の検証には含めません。
+
+== 構成と対象範囲
+
+本体はThinkPad P14s Gen 6 AMD、CPUはRyzen AI 7 PRO 350、GPUはRadeon 860Mです。
+`hardware-configuration.nix` は実機の検出結果に基づき、NVMe・USB・Thunderbolt、
+AMD仮想化とマイクロコードを設定します。復号時の画面表示用に `amdgpu` をinitrdへ含めます。
+initrdはルートファイルシステムを利用できるようにするための起動用環境です。
+LVM用のモジュールはdiskoが追加します。
+
+共通のlaptopモジュールから、Hyprland・i3、音声、Bluetooth、YubiKey、libvirt、
+蓋を閉じた際のsuspendなどを読み込みます。タッチパッドとfwupdも有効にします。
+fwupdの有効化自体では、ファームウェアの更新を実行しません。
+OBS本体とユーザーのデスクトップ設定は、既存のHome Manager側の管理を継続します。
+独自のDNS切替は移行対象から除外します。
+旧構成のdnsmasq、接続先IPを切り替えるサービス・タイマー、関連する機密情報4件
+（`db_domain`、`upstream_dns`、`fallback_ip`、`fixed_ip`）は導入しません。
+
+既存の `auth-client` タグにより、NFS・Kanidmクライアントも適用されます。
+`system.stateVersion` は旧設定の `26.05` を維持します。
+段階移行中は `requireExplicitUpdate = true` により、端末名を省略した一括更新から除外します。
+
+== ディスクとFIDO2
+
+`disko.nix` に次の実機構成を定義します。
+
+[cols="1,3",options="header"]
+|===
+|対象 |構成
+|ディスク |Samsung 990 PRO 1TB、`/dev/disk/by-id/nvme-eui.0025384651b2d6eb`
+|ESP |1GiB、vfat、`/boot`、`umask=0077`
+|LVM領域 |残り全体、ボリュームグループ `pool`
+|swap |`/dev/pool/swap`、16GiB、ランダム鍵で暗号化
+|root |`/dev/pool/root`、残り全体、LUKS2 → `/dev/mapper/unlocked` → ext4、`noatime`
+|===
+
+既存のパーティションラベル `disk-main-ESP` と `disk-main-luks` を維持します。
+後者の中身はLVMであり、LUKSはroot用論理ボリュームの内側にあります。
+rootのdiscard許可も実機どおり引き継ぎます。
+
+共通設定のsystemd initrdと、LUKS設定の `fido2-device=auto` により、
+既存のLUKSヘッダーに登録されたFIDO2キーを利用します。
+実機ではFIDO2登録が2件あり、両方ともPINとタッチが必須です。
+これらの条件はLUKSヘッダーに保存されており、設定の通常更新では書き換えません。
+YubiKeyで起動時に復号できることも確認済みです。
+
+`enrollFido2 = false` は、diskoによる自動登録を行わない指定です。
+起動時のFIDO2解除を無効にする指定ではありません。
+通常の移行では、diskoの初期化や `clan machines install` を実行せず、既存ディスクを使います。
+再インストールでディスクを初期化する場合は、対話入力したパスフレーズでLUKS2を作成します。
+その場合、以前のFIDO2登録は戻らないため、新しいLUKSへのキー登録と復旧手段の準備が別途必要です。
+
+swapは `mkswap-dev-pool-swap.service` が `/dev/urandom` から鍵を取得して初期化します。
+再起動後に内容を復元できないため、hibernate・hybrid sleep・suspend-then-hibernateを無効にします。
+通常のsuspendは利用できます。
+
+== 指紋認証と仮想カメラ
+
+Synaptics製センサーは標準のfprintdで認識され、`keishis` の右人差し指で照合成功済みです。
+ログイン、greetd、sudo、sudo-i、hyprlock、i3lock、polkitで指紋認証を明示的に有効にします。
+そのほかのPAMサービスは、fprintd有効時のNixOS標準設定を使います。
+SSHのPAMでは指紋認証を明示的に無効にし、共通の公開鍵認証設定を維持します。
+旧設定にあったwheel向けの独自の指紋登録許可は引き継がず、fprintd標準のpolkitポリシーを使います。
+既存ディスクでの設定更新では、指紋登録データの削除・再登録を行いません。
+
+`v4l2loopback` は選択したカーネルに対応するパッケージを使い、
+`/dev/video1` に `OBS Cam` を作成します。実機の内蔵カメラは `/dev/video0` と `/dev/video2` です。
+`exclusive_caps=1` により、OBSから映像を送る前後で公開する機能が変わります。
+OBSからの映像出力と、ブラウザーなど受信側の表示は移行後に確認します。
+
+== キーボード・コンテナ・リモート接続
+
+QMKのCLIとudevルールを導入し、`keishis` を `plugdev` グループに追加します。
+ファームウェアの取得・ビルド・書き込みは、この設定の適用では実行しません。
+
+Podmanを有効にし、`docker` コマンドをPodmanへ対応付けます。
+既定のコンテナネットワークでDNSを有効にし、`podman-compose` とDistroboxも導入します。
+コンテナの作成や既存データの移動は別途行います。
+共通設定のlibvirtと `libvirtd` グループへの所属に加えて、virt-managerを有効にします。
+リモートデスクトップ接続用にRemminaを導入します。
+
+Tailscaleを有効にし、待受UDPポートをファイアウォールで許可します。
+`extraSetFlags = [ "--accept-dns=false" ]` により、既存の接続にもDNS設定を反映します。
+旧設定の `extraUpFlags` は `authKeyFile` を指定した自動接続時のみ使われるため、置き換えています。
+既存の `/var/lib/tailscale` は保持し、新規の認証鍵や自動ログインは設定しません。
+適用後に `tailscale status` で接続を確認し、未認証の場合にログインします。
+
+== カーネル更新
+
+`boot.kernelPackages = pkgs.linuxPackages_latest` により、固定されたnixpkgs内の最新系列を選択します。
+カーネル番号を直接固定していないため、入力更新でこのパッケージが新しくなれば追従します。
+`v4l2loopback` も同じカーネルパッケージ群から取得します。
+
+このflakeの `nixpkgs` は `clan-core/nixpkgs` に追従しています。
+`nix flake update` は全入力を更新しますが、Clanの更新先が採用するnixpkgsの固定によっては、
+期待するカーネルまで進まない場合があります。nixpkgsだけを明示的に更新する場合は、次を使います。
+
+[source,sh]
+----
+nix flake update clan-core/nixpkgs
+nix eval --raw .#nixosConfigurations.nixos-keishis-p14s.config.boot.kernelPackages.kernel.version
+----
+
+この更新は、同じnixpkgsを使う全端末のパッケージに影響するため、変更後は各端末の構成を検証します。
+更新だけでは実機のカーネルは変わりません。ビルド・適用後の再起動で新しいカーネルを使用します。
+今回のツール追加では `flake.lock` は更新していません。
+
+== 適用前の準備と確認
+
+現在の `deploy.targetHost` はユーザー設定の `root@localhost` を維持しています。
+`clan machines update nixos-keishis-p14s` はp14s本体で実行してください。
+別端末から適用する場合は、先に接続先をp14sのアドレスへ変更します。
+
+p14sのSSHホスト鍵は、まだClan varsへ登録されていません。
+旧構成が実際に使用している秘密鍵・公開鍵を、それぞれ
+`openssh/ssh.id_ed25519` と `openssh/ssh.id_ed25519.pub` へ引き継ぎます。
+登録前に鍵の生成を行うと、ホスト鍵が変わる可能性があります。
+ローカルユーザーのUID・ホームと、Clanが管理するパスワード・機密情報も適用前に確認します。
+
+追加ファイルをGitの追跡対象にした後、構成全体をビルドします。
+
+[source,sh]
+----
+nix build .#nixosConfigurations.nixos-keishis-p14s.config.system.build.toplevel --no-link
+----
+
+このリポジトリの固定済み入力ではカーネルは7.2.8です。
+移行前の実機の7.2.10とは異なるため、適用後はGPU・無線LAN・サスペンドも確認します。
+既存の起動世代を残し、初回再起動は本体の前でYubiKeyを接続して行います。
+起動できない場合はsystemd-bootから以前の世代を選択します。
+
+[source,sh]
+----
+uname -r
+findmnt /
+findmnt /boot
+swapon --show
+sudo cryptsetup status unlocked
+sudo journalctl -b -u systemd-cryptsetup@unlocked.service --no-pager
+fprintd-verify "$USER"
+v4l2-ctl --list-devices
+v4l2-ctl --device=/dev/video1 --all
+----
+
+指紋照合だけでなく、sudo・ログイン・画面ロックでも確認します。
+指紋ログインでGNOME Keyringが自動解除されるかは、ログイン成功とは別に確認します。
+OBSの仮想カメラ開始後に、受信側アプリで映像を表示できることも確認します。
+
+追加したツールは、再ログイン後に一般ユーザーで確認します。
+
+[source,sh]
+----
+id
+qmk --version
+podman info
+docker --version
+podman-compose --version
+distrobox version
+virt-manager --version
+remmina --version
+tailscale status
+systemctl status tailscaled tailscaled-set --no-pager
+----
+
+== 検証結果
+
+Nixの構成評価とシステム全体のビルドに成功しました。
+SSHホスト公開鍵が未登録のため、その公開鍵だけを一時的な評価用モジュールで補いました。
+検証値はリポジトリやClan varsに保存していません。このビルド結果を実機へ適用せず、
+実際のホスト鍵を登録した後に通常の構成をビルドしてください。
+
+生成されたinitrdの中に、次のcrypttab設定、FIDO2用ライブラリ、
+systemdのFIDO2プラグイン、LVM、amdgpu・USB HIDのモジュールが含まれることを確認しました。
+
+[source,text]
+----
+unlocked /dev/pool/root - fido2-device=auto,discard
+----
+
+root・ESPのマウント先、ランダム鍵を使うswapのスクリプト、PAMの指紋認証設定、
+SSHの指紋認証無効化、仮想カメラの設定とカーネルモジュールも確認しました。
+QMK・Podman・Distrobox・Remmina・virt-manager・Tailscale追加後も全体ビルドに成功しました。
+QMKのudevルールとユーザーの所属グループ、PodmanのDNS・Docker互換設定、
+TailscaleのDNS設定を反映するサービスとUDPポートの許可も構成評価で確認しました。
+Nixファイルの整形確認と `git diff --check` は成功しています。
+新しい構成での実機起動、指紋認証、OBSの映像出力、追加ツールの実機動作は未検証です。
