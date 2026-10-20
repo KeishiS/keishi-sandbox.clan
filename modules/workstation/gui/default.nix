@@ -72,6 +72,7 @@ in
           ${pkgs.tuigreet}/bin/tuigreet \
             --time \
             --asterisks \
+            --remember \
             --remember-user-session \
             --cmd '${lib.getExe config.programs.uwsm.package} start -e -D Hyprland hyprland.desktop' \
             --sessions ${sessions}/wayland \
