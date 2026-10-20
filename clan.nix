@@ -28,7 +28,7 @@
     };
 
     nixos-keishis-p14s = {
-      tags = [ "auth-client"];
+      tags = [ ];
       deploy.targetHost = "root@localhost";
     };
   };
