@@ -26,6 +26,11 @@
       tags = [ ];
       deploy.targetHost = "root@192.168.100.31";
     };
+
+    nixos-keishis-p14s = {
+      tags = [ "auth-client"];
+      deploy.targetHost = "root@localhost";
+    };
   };
 
   inventory.instances = {
