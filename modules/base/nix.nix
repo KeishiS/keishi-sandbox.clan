@@ -1,11 +1,10 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 {
-  # NixをLixに置き換え
   nix.package = pkgs.lixPackageSets.stable.lix;
 
   nix.settings = {
-    max-jobs = "auto";
-    cores = 0;
+    max-jobs = lib.mkDefault "auto";
+    cores = lib.mkDefault 0;
     auto-optimise-store = true;
 
     experimental-features = [
@@ -21,7 +20,7 @@
 
   nix.gc = {
     dates = "daily";
-    options = "--delete-older-than 3d";
+    options = lib.mkDefault "--delete-older-than 3d";
     automatic = true;
   };
 
