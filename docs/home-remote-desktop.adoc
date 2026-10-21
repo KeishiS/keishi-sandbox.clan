@@ -15,7 +15,8 @@ i3、ログイン前の画面、別ユーザーの画面は対象にしません
 == 接続と認証の構成
 
 画面と入力操作を運ぶVNCの通信は、SSHトンネルで暗号化して転送します。
-homeのwayvncは `127.0.0.1:5900` だけで待ち受け、ファイアウォールにVNC用のポートは追加しません。
+homeのwayvncは `127.0.0.1:15900` だけで待ち受け、ファイアウォールにVNC用のポートは追加しません。
+homeの5900番はQEMUのVNCが使用するため、画面共有には15900番を使います。
 p14sのSSH認証には、通常のSSH接続と同じYubiKeyを使えます。エージェント転送は不要です。
 
 localhostの待受先にはhome上の別ユーザーも接続できるため、VNC側でも認証します。
@@ -49,10 +50,10 @@ clan machines update nixos-keishis-home
 systemctl --user daemon-reload
 systemctl --user start wayvnc
 systemctl --user status wayvnc --no-pager
-ss -ltn 'sport = :5900'
+ss -ltn 'sport = :15900'
 ----
 
-待受先が `127.0.0.1:5900` だけであることを確認します。
+wayvncの待受先が `127.0.0.1:15900` だけであることを確認します。
 ログアウト後には待受がなくなることも確認してください。
 
 == p14sからの接続
@@ -83,7 +84,7 @@ p14sでSSHトンネルを開始します。このコマンドは接続中、終�
 ----
 ssh -a -N -S none \
   -o ExitOnForwardFailure=yes \
-  -L 127.0.0.1:15900:127.0.0.1:5900 \
+  -L 127.0.0.1:15900:127.0.0.1:15900 \
   keishis@nixos-keishis-home.local
 ----
 
@@ -104,6 +105,11 @@ Remmina側のSSHトンネル機能は有効にしません。
 切断後、トンネルを実行している端末でCtrl-Cを押すとSSH接続を終了できます。
 
 == 停止・更新・調査
+
+旧設定の5900番から変更する場合は、Clanの設定を適用した後、homeの `keishis` として
+`systemctl --user daemon-reload` と `systemctl --user restart wayvnc` を実行します。
+p14sで古いSSHトンネルを終了し、上記の転送先が15900番のコマンドで接続し直してください。
+Remminaの接続先は引き続き `127.0.0.1:15900` です。認証情報の再生成は不要です。
 
 homeで共有を止めるには、`keishis` として実行します。次回ログイン時には再び起動します。
 

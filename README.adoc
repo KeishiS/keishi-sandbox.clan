@@ -68,6 +68,12 @@ NFS・Kanidmのクライアントにはしません。旧アプリへの中継�
 p14sは、実機で確認したLVM・LUKS2・FIDO2、指紋認証、仮想カメラを段階的に移行します。
 既存ディスクへの適用方法と確認項目は link:docs/p14s.adoc[p14sの移行手順] を参照してください。
 
+== homeの画面共有
+
+homeでは、`keishis` のHyprlandセッションをwayvncで共有します。
+待受先はlocalhostに限定し、p14sのRemminaからSSHトンネル経由で接続します。
+認証情報の生成、適用、接続方法は link:docs/home-remote-desktop.adoc[homeの画面共有] を参照してください。
+
 == 適用・確認
 
 calc-servの移行状況と必要な準備は link:docs/calc-serv.adoc[calc-servの移行] に記載しています。

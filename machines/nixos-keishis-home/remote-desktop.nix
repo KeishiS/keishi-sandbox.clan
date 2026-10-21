@@ -57,7 +57,8 @@ in
     };
     serviceConfig = {
       ExecCondition = hyprlandSession;
-      ExecStart = "${lib.getExe pkgs.wayvnc} --config=${secrets.config.path} 127.0.0.1:5900";
+      # QEMUのVNCが使用する5900番との競合を避けます。
+      ExecStart = "${lib.getExe pkgs.wayvnc} --config=${secrets.config.path} 127.0.0.1:15900";
       Restart = "on-failure";
       RestartSec = 3;
       UMask = "0077";
