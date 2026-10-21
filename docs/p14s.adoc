@@ -23,7 +23,7 @@ OBS本体とユーザーのデスクトップ設定は、既存のHome Manager�
 
 既存の `auth-client` タグにより、NFS・Kanidmクライアントも適用されます。
 `system.stateVersion` は旧設定の `26.05` を維持します。
-段階移行中は `requireExplicitUpdate = true` により、端末名を省略した一括更新から除外します。
+端末名を省略した `clan machines update` の一括更新対象に含めます。
 
 == ディスクとFIDO2
 
@@ -112,9 +112,8 @@ nix eval --raw .#nixosConfigurations.nixos-keishis-p14s.config.boot.kernelPackag
 
 == 適用前の準備と確認
 
-現在の `deploy.targetHost` はユーザー設定の `root@localhost` を維持しています。
-`clan machines update nixos-keishis-p14s` はp14s本体で実行してください。
-別端末から適用する場合は、先に接続先をp14sのアドレスへ変更します。
+`deploy.targetHost` は `root@nixos-keishis-p14s.local` です。
+`clan machines update nixos-keishis-p14s` は、この名前を解決してSSH接続できる端末から実行します。
 
 p14sのSSHホスト鍵は、まだClan varsへ登録されていません。
 旧構成が実際に使用している秘密鍵・公開鍵を、それぞれ

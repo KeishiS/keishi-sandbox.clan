@@ -95,11 +95,16 @@ Remmina側のSSHトンネル機能は有効にしません。
 |===
 |項目 |設定
 |プロトコル |VNC
-|サーバー |`127.0.0.1:15900`
+|サーバー |`localhost:15900`
 |ユーザー名 |`keishis`
 |パスワード |Clan varsが生成したVNC専用パスワード
 |Server CA certificate |p14sへコピーした `~/.config/remmina/certs/home-wayvnc.pem` をファイル選択で指定
 |===
+
+Remminaの接続先には `localhost` を使います。
+この構成で使うLibVNCClient 0.9.15のOpenSSL実装は、接続先をホスト名として証明書と照合します。
+`127.0.0.1` と指定すると、証明書のIPアドレス欄に同じ値があっても照合に失敗します。
+`localhost` は証明書のDNS名と一致します。SSHトンネルの待受先・転送先は上記の `127.0.0.1` のままです。
 
 接続できたら、画面表示とキーボード・マウス操作を確認します。
 切断後、トンネルを実行している端末でCtrl-Cを押すとSSH接続を終了できます。
@@ -109,7 +114,7 @@ Remmina側のSSHトンネル機能は有効にしません。
 旧設定の5900番から変更する場合は、Clanの設定を適用した後、homeの `keishis` として
 `systemctl --user daemon-reload` と `systemctl --user restart wayvnc` を実行します。
 p14sで古いSSHトンネルを終了し、上記の転送先が15900番のコマンドで接続し直してください。
-Remminaの接続先は引き続き `127.0.0.1:15900` です。認証情報の再生成は不要です。
+Remminaの接続先は `localhost:15900` にします。認証情報の再生成は不要です。
 
 homeで共有を止めるには、`keishis` として実行します。次回ログイン時には再び起動します。
 
@@ -141,3 +146,4 @@ systemctl --user show-environment | grep -E '^(WAYLAND_DISPLAY|XDG_CURRENT_DESKT
 * https://github.com/any1/wayvnc#encryption--authentication[wayvncの認証設定]
 * https://github.com/Vladimir-csp/uwsm#3-applications-and-slices[UWSMのユーザーサービス]
 * https://www.remmina.org/remmina-features/[RemminaのVNC設定項目]
+* https://github.com/LibVNC/libvncserver/blob/LibVNCServer-0.9.15/src/libvncclient/tls_openssl.c[LibVNCClientの証明書名の照合処理]

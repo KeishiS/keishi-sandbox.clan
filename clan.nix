@@ -29,7 +29,7 @@
 
     nixos-keishis-p14s = {
       tags = [ ];
-      deploy.targetHost = "root@localhost";
+      deploy.targetHost = "root@nixos-keishis-p14s.local";
     };
   };
 
