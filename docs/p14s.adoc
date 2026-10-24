@@ -90,6 +90,36 @@ Tailscaleを有効にし、待受UDPポートをファイアウォールで許�
 既存の `/var/lib/tailscale` は保持し、新規の認証鍵や自動ログインは設定しません。
 適用後に `tailscale status` で接続を確認し、未認証の場合にログインします。
 
+== Androidタブレットからのペン入力
+
+Inklucentで仮想入力デバイスを作成できるよう、p14sでは
+`hardware.uinput.enable = true` を設定し、`keishis` を `uinput` グループに追加します。
+このNixOS標準設定は、`uinput` カーネルモジュールの読み込み、グループの作成、
+`/dev/uinput` を `root:uinput`・`0660` にするudevルールをまとめて管理します。
+既存のグループ所属は維持します。
+この権限を持つプログラムは、ペンに加えてキーボードやマウスなどの仮想入力も生成できます。
+Inklucent本体の導入・起動はアプリ側の手順に従います。
+
+リポジトリのルートで次を実行して設定を適用します。
+
+[source,sh]
+----
+clan machines update nixos-keishis-p14s
+----
+
+作業を保存してp14sを再起動し、ログイン後に `keishis` の端末で確認します。
+
+[source,sh]
+----
+id -nG
+ls -l /dev/uinput
+test -r /dev/uinput && test -w /dev/uinput && echo OK
+----
+
+グループ一覧に `uinput` が含まれ、デバイスが `root:uinput`・`crw-rw----` で、
+最後に `OK` と表示されれば、仮想入力を生成するためのアクセス権が設定できています。
+ペンの座標や筆圧の動作は、Inklucentを起動して別途確認します。
+
 == カーネル更新
 
 `boot.kernelPackages = pkgs.linuxPackages_latest` により、固定されたnixpkgs内の最新系列を選択します。
