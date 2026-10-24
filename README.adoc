@@ -68,6 +68,24 @@ NFS・Kanidmのクライアントにはしません。旧アプリへの中継�
 p14sは、実機で確認したLVM・LUKS2・FIDO2、指紋認証、仮想カメラを段階的に移行します。
 既存ディスクへの適用方法と確認項目は link:docs/p14s.adoc[p14sの移行手順] を参照してください。
 
+== Hyprlandのportal
+
+p14s・home・calc-servでは、アプリの画面共有やスクリーンショットを仲介する
+`xdg-desktop-portal-hyprland` を `nixpkgs-unstable` から導入します。
+設定は `modules/workstation/gui/wayland/hyprland.nix` に置き、1.4.0以上を要求します。
+現在の `flake.lock` では1.4.1に固定しています。
+
+この入力を更新する場合は、次を実行して選択されるバージョンを確認します。
+
+[source,sh]
+----
+nix flake update nixpkgs-unstable
+nix eval --raw .#nixosConfigurations.nixos-keishis-p14s.config.programs.hyprland.portalPackage.version
+----
+
+対象端末へ `clan machines update <端末名>` で適用した後、
+Hyprlandからログアウトして再ログインします。
+
 == homeの画面共有
 
 homeでは、`keishis` のHyprlandセッションをwayvncで共有します。
