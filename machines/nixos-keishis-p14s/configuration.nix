@@ -4,6 +4,7 @@
     ../../modules/workstation/laptop
     ./fingerprint.nix
     ./virtual-camera.nix
+    ./private-hosts.nix
   ];
 
   boot.kernelPackages = pkgs.linuxPackages_latest;

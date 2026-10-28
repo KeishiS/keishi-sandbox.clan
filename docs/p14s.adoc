@@ -120,6 +120,53 @@ test -r /dev/uinput && test -w /dev/uinput && echo OK
 最後に `OK` と表示されれば、仮想入力を生成するためのアクセス権が設定できています。
 ペンの座標や筆圧の動作は、Inklucentを起動して別途確認します。
 
+== 暗号化したhostsの追加行
+
+`private-hosts.nix` は、p14s専用のClan varsに `/etc/hosts` の追加行だけを暗号化して保存します。
+IPアドレスとホスト名は対話入力し、Nixの設定や平文ファイルとしてリポジトリへ保存しません。
+通常の `localhost` や端末名の項目は、NixOSの `networking.hostFiles` から維持します。
+sops-nixのテンプレートで復号時に追加行を埋め込み、`/etc/hosts` から
+`/run/secrets/rendered/private-hosts` を参照します。
+Nixストアに置くテンプレートには、通常の項目と置換用の文字列だけが含まれます。
+
+初回は新しい設定ファイルをGitの追跡対象にしてから、秘密情報を登録します。
+リポジトリのルートで次を実行します。
+
+[source,sh]
+----
+git add machines/nixos-keishis-p14s/private-hosts.nix
+clan vars generate nixos-keishis-p14s --generator private-hosts
+----
+
+プロンプトに `IPアドレス ホスト名` の形式で、追加したい行をすべて入力します。
+複数行も入力できます。入力終了方法はプロンプトの案内に従います。
+`localhost` など既存の項目を入力する必要はありません。
+暗号文は `vars/per-machine/nixos-keishis-p14s/private-hosts/entries/secret` に保存されます。
+登録前にシステムをビルドすると、登録コマンドを示すエラーで停止します。
+
+登録後、対象端末へ適用します。
+
+[source,sh]
+----
+clan machines update nixos-keishis-p14s
+----
+
+適用後、p14s上で `cat /etc/hosts` と `getent hosts <登録したホスト名>` を実行し、
+通常の項目と追加行があり、指定したIPアドレスへ名前解決できることを確認します。
+完成したhostsは通常の名前解決に使うため `root:root`・`0644` で配置します。
+公開リポジトリやNixストアへの平文の保存は防ぎますが、p14sの一般ユーザーは内容を読めます。
+
+追加行を変更するときは、対象のgeneratorだけを再生成して適用します。
+
+[source,sh]
+----
+clan vars generate nixos-keishis-p14s --generator private-hosts --regenerate
+clan machines update nixos-keishis-p14s
+----
+
+再登録時は、残したい追加行もすべて入力します。
+毎回テンプレートから生成し直すため、同じ行が繰り返し追加されることはありません。
+
 == カーネル更新
 
 `boot.kernelPackages = pkgs.linuxPackages_latest` により、固定されたnixpkgs内の最新系列を選択します。
