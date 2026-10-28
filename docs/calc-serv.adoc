@@ -62,6 +62,42 @@ sudo tailscale up --accept-dns=false
 適用後は `tailscale status` と `tailscale ping <接続先>` で参加状態と疎通を確認します。
 Clanの端末名と旧ホスト名は異なるため、管理画面でも端末名と既存端末の継続利用を確認してください。
 
+== 暗号化したhostsの追加行
+
+`modules/services/private-hosts.nix` を読み込み、`/etc/hosts` の追加行をClan varsで暗号化して管理します。
+設定本体はp14sと共通ですが、秘密の追加行は端末ごとに登録します。
+同じ名前解決が必要な場合は、p14sに登録したものと同じ行を入力します。
+通常の `localhost` やcalc-serv自身の端末名の項目は維持し、復号時に追加行を結合します。
+
+リポジトリのルートで次を実行します。
+
+[source,sh]
+----
+git add modules/services/private-hosts.nix
+clan vars generate nixos-keishis-calc-serv --generator private-hosts
+clan machines update nixos-keishis-calc-serv
+----
+
+プロンプトには `IPアドレス ホスト名` の形式で、追加したい行だけを入力します。
+入力終了方法はプロンプトの案内に従います。
+暗号文は `vars/per-machine/nixos-keishis-calc-serv/private-hosts/entries/secret` に保存されます。
+登録前にシステムをビルドすると、登録コマンドを示すエラーで停止します。
+
+適用後、calc-serv上で `cat /etc/hosts` と `getent hosts <登録したホスト名>` を実行し、
+既存の項目と追加行、名前解決の結果を確認します。
+完成したhostsは `root:root`・`0644` で配置され、calc-servの一般ユーザーも読めます。
+秘密の追加行はNixの設定や平文ファイルとしてリポジトリへ保存しません。
+
+変更するときは、次を実行して残したい追加行をすべて再入力し、再適用します。
+
+[source,sh]
+----
+clan vars generate nixos-keishis-calc-serv --generator private-hosts --regenerate
+clan machines update nixos-keishis-calc-serv
+----
+
+この操作はp14sの秘密情報を変更しません。
+
 == ディスクとNFS
 
 ディスク構成とマウント設定は、Clanが自動で読み込む `machines/nixos-keishis-calc-serv/disko.nix` にまとめます。

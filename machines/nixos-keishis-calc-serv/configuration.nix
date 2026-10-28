@@ -3,6 +3,7 @@
   imports = [
     ./storage.nix
     ../../modules/workstation/desktop
+    ../../modules/services/private-hosts.nix
     ./agent-sandbox
   ];
 

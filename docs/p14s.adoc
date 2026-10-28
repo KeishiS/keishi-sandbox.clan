@@ -122,7 +122,9 @@ test -r /dev/uinput && test -w /dev/uinput && echo OK
 
 == 暗号化したhostsの追加行
 
-`private-hosts.nix` は、p14s専用のClan varsに `/etc/hosts` の追加行だけを暗号化して保存します。
+`modules/services/private-hosts.nix` は、端末ごとのClan varsに `/etc/hosts` の追加行だけを暗号化して保存します。
+p14sとcalc-servで設定本体を共用しますが、秘密の追加行はそれぞれに登録します。
+p14sに登録済みの暗号文はそのまま使用します。
 IPアドレスとホスト名は対話入力し、Nixの設定や平文ファイルとしてリポジトリへ保存しません。
 通常の `localhost` や端末名の項目は、NixOSの `networking.hostFiles` から維持します。
 sops-nixのテンプレートで復号時に追加行を埋め込み、`/etc/hosts` から
@@ -134,7 +136,7 @@ Nixストアに置くテンプレートには、通常の項目と置換用の�
 
 [source,sh]
 ----
-git add machines/nixos-keishis-p14s/private-hosts.nix
+git add modules/services/private-hosts.nix
 clan vars generate nixos-keishis-p14s --generator private-hosts
 ----
 

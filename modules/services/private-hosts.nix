@@ -5,9 +5,10 @@
   ...
 }:
 let
+  machineName = config.clan.core.settings.machine.name;
   placeholder =
     config.sops.placeholder."vars/private-hosts/entries"
-      or (throw "Execute `clan vars generate nixos-keishis-p14s --generator private-hosts`");
+      or (throw "Execute `clan vars generate ${machineName} --generator private-hosts`");
 in
 {
   clan.core.vars.generators.private-hosts = {
