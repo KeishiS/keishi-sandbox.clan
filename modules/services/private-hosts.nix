@@ -12,7 +12,7 @@ let
 in
 {
   clan.core.vars.generators.private-hosts = {
-    share = false;
+    share = true;
     prompts.entries = {
       description = "/etc/hostsに追加する行（IPアドレス ホスト名）";
       type = "multiline-hidden";

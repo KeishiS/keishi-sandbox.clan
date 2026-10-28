@@ -122,9 +122,9 @@ test -r /dev/uinput && test -w /dev/uinput && echo OK
 
 == 暗号化したhostsの追加行
 
-`modules/services/private-hosts.nix` は、端末ごとのClan varsに `/etc/hosts` の追加行だけを暗号化して保存します。
-p14sとcalc-servで設定本体を共用しますが、秘密の追加行はそれぞれに登録します。
-p14sに登録済みの暗号文はそのまま使用します。
+`modules/services/private-hosts.nix` は、共有のClan varsに `/etc/hosts` の追加行だけを暗号化して保存します。
+p14sとcalc-servで設定本体と秘密の追加行を共用します。
+初回は追加行を共有用に登録します。端末ごとの旧データは削除済みです。
 IPアドレスとホスト名は対話入力し、Nixの設定や平文ファイルとしてリポジトリへ保存しません。
 通常の `localhost` や端末名の項目は、NixOSの `networking.hostFiles` から維持します。
 sops-nixのテンプレートで復号時に追加行を埋め込み、`/etc/hosts` から
@@ -137,20 +137,22 @@ Nixストアに置くテンプレートには、通常の項目と置換用の�
 [source,sh]
 ----
 git add modules/services/private-hosts.nix
-clan vars generate nixos-keishis-p14s --generator private-hosts
+clan vars generate nixos-keishis-p14s nixos-keishis-calc-serv --generator private-hosts
 ----
 
 プロンプトに `IPアドレス ホスト名` の形式で、追加したい行をすべて入力します。
 複数行も入力できます。入力終了方法はプロンプトの案内に従います。
 `localhost` など既存の項目を入力する必要はありません。
-暗号文は `vars/per-machine/nixos-keishis-p14s/private-hosts/entries/secret` に保存されます。
+暗号文は `vars/shared/private-hosts/entries/secret` に保存され、両端末で復号できるように登録します。
+端末ごとの `vars/per-machine/<端末名>/private-hosts` は使用しません。
 登録前にシステムをビルドすると、登録コマンドを示すエラーで停止します。
 
-登録後、対象端末へ適用します。
+登録後、両端末へ適用します。
 
 [source,sh]
 ----
 clan machines update nixos-keishis-p14s
+clan machines update nixos-keishis-calc-serv
 ----
 
 適用後、p14s上で `cat /etc/hosts` と `getent hosts <登録したホスト名>` を実行し、
@@ -158,15 +160,17 @@ clan machines update nixos-keishis-p14s
 完成したhostsは通常の名前解決に使うため `root:root`・`0644` で配置します。
 公開リポジトリやNixストアへの平文の保存は防ぎますが、p14sの一般ユーザーは内容を読めます。
 
-追加行を変更するときは、対象のgeneratorだけを再生成して適用します。
+追加行を変更するときは、共有のgeneratorを一度だけ再生成し、両端末へ適用します。
 
 [source,sh]
 ----
-clan vars generate nixos-keishis-p14s --generator private-hosts --regenerate
+clan vars generate nixos-keishis-p14s nixos-keishis-calc-serv --generator private-hosts --regenerate
 clan machines update nixos-keishis-p14s
+clan machines update nixos-keishis-calc-serv
 ----
 
 再登録時は、残したい追加行もすべて入力します。
+共有するのは追加行で、端末自身のホスト名など通常のhostsの項目は端末ごとに生成します。
 毎回テンプレートから生成し直すため、同じ行が繰り返し追加されることはありません。
 
 == カーネル更新
