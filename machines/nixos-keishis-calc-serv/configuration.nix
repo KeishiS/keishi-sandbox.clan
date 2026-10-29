@@ -23,15 +23,18 @@
     extraSetFlags = [ "--accept-dns=false" ];
   };
 
+  virtualisation.incus.enable = true;
+
   users.users.keishis = {
     uid = 1000;
     extraGroups = [
       "video"
       "render"
+      "incus-admin"
     ];
   };
 
-  # VMのためのインターフェイス管理
+  # Incusで作成するllmbr0から、ホストへのDNS・DHCPを許可。
   networking.firewall.interfaces.llmbr0 = {
     allowedTCPPorts = [ 53 ];
     allowedUDPPorts = [
