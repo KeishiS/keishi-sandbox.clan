@@ -31,5 +31,14 @@
     ];
   };
 
+  # VMのためのインターフェイス管理
+  networking.firewall.interfaces.llmbr0 = {
+    allowedTCPPorts = [ 53 ];
+    allowedUDPPorts = [
+      53
+      67
+    ];
+  };
+
   system.stateVersion = "26.05";
 }
