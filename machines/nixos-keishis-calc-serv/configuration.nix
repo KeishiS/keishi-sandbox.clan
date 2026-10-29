@@ -25,6 +25,13 @@
 
   virtualisation.incus.enable = true;
 
+  services.kanidm.unix.settings.kanidm.map_group = [
+    {
+      local = "incus";
+      "with" = "server-users";
+    }
+  ];
+
   users.users.keishis = {
     uid = 1000;
     extraGroups = [
