@@ -1,6 +1,16 @@
-{ ... }:
+{ config, lib, ... }:
 {
   networking.networkmanager.enable = true;
+
+  networking.nftables = {
+    enable = true;
+    flushRuleset = false;
+  };
+
+  # NixOSのファイアウォールとは別に、tailscaled自身のルールもnftablesで管理。
+  systemd.services.tailscaled = lib.mkIf config.services.tailscale.enable {
+    environment.TS_DEBUG_FIREWALL_MODE = "nftables";
+  };
 
   services.openssh.settings = {
     PermitRootLogin = "prohibit-password";

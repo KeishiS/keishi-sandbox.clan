@@ -79,8 +79,8 @@
             };
 
             networking.hosts."127.0.0.1" = [ settings.backendDomain ];
-            networking.firewall.extraCommands = ''
-              iptables -A nixos-fw -s ${endpoints.proxy.address}/32 -p tcp --dport ${toString settings.port} -j nixos-fw-accept
+            networking.firewall.extraInputRules = ''
+              ip saddr ${endpoints.proxy.address}/32 tcp dport ${toString settings.port} accept
             '';
           };
       };

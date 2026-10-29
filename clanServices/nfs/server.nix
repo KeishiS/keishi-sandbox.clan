@@ -51,8 +51,8 @@
           systemd.services.nfs-server.unitConfig.RequiresMountsFor =
             settings.directories ++ map (directory: "/export${directory}") settings.directories;
 
-          networking.firewall.extraCommands = ''
-            iptables -A nixos-fw -s ${settings.allowedNetwork} -p tcp --dport 2049 -j nixos-fw-accept
+          networking.firewall.extraInputRules = ''
+            ip saddr ${settings.allowedNetwork} tcp dport 2049 accept
           '';
         };
       };

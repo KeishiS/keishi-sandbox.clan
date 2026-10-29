@@ -19,6 +19,13 @@ Nixビルドの並列数（`nix.settings.max-jobs`・`cores`）とGCの保持期
 既定値はそれぞれ `"auto"`、`0`、`"--delete-older-than 3d"` です。
 端末固有の `configuration.nix` では、`lib.mkForce` を使わず通常の代入で変更できます。
 
+== ファイアウォール
+
+全端末でnftablesを使用します。共通設定は `modules/base/networking.nix`、
+送信元を制限する許可ルールは各サービスの `networking.firewall.extraInputRules` に置きます。
+既存の許可ポートと送信元制限を維持して移行します。
+関連サービスの扱いと初回の適用・確認手順は link:docs/nftables.adoc[nftablesへの移行] を参照してください。
+
 == NFS・認証
 
 `auth-client` タグを付けた端末には、NFSとKanidmのclient役割を適用します。

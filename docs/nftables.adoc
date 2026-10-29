@@ -1,0 +1,101 @@
+= nftablesへの移行
+
+全5機のNixOSファイアウォールをnftablesで管理します。
+共通設定は `modules/base/networking.nix` に置き、`networking.nftables.enable = true` と
+`flushRuleset = false` を指定します。再読み込み時はNixOSが管理するテーブルを更新し、
+libvirt・Podman・Tailscaleなどのテーブルを一括削除しないようにします。
+
+== 接続許可
+
+既存の許可ポートと送信元制限を維持します。
+`networking.firewall.extraCommands` のiptables呼び出しは、次の3箇所で
+`extraInputRules` のnftablesルールへ移しています。
+
+[cols="1,1,1,2",options="header"]
+|===
+|端末 |用途 |宛先 |許可する送信元
+|calc-serv |NFS |TCP 2049 |IPv4 `192.168.100.0/24`
+|calc-serv |Kanidm |TCP 8443 |IPv4 `192.168.100.17/32`（Lenovo）
+|Lenovo |HTTPS |TCP 443 |IPv4 `192.168.100.0/24`
+|===
+
+全端末のSSH、Avahi、n100のHTTP・HTTPS、p14sとcalc-servのTailscale、
+p14sのPodman用DNSの許可は、既存のNixOS設定から引き継ぎます。
+上記3つの制限付きポートを、全インターフェース向けの許可リストへ追加する必要はありません。
+Incusと `llmbr0` の設定は、この移行に含めません。
+
+== 関連サービス
+
+固定済みのNixpkgsでは、Fail2banの遮断処理、libvirtの仮想ネットワーク、
+PodmanのNetavark（コンテナのネットワーク設定を行うプログラム）はnftablesへ自動追従します。
+Tailscaleを使うp14s・calc-servには、`tailscaled` の環境変数
+`TS_DEBUG_FIREWALL_MODE=nftables` を明示します。
+この変数は上流で暫定的な設定方法とされているため、Tailscale更新時に扱いを確認します。
+link:https://tailscale.com/docs/features/firewall-mode[Tailscaleの説明]を参照してください。
+
+Podmanのユーザー別 `containers.conf` や、リポジトリ外の手動ファイアウォール設定は
+このリポジトリの検証対象に含まれません。利用している場合は適用前に確認します。
+
+== 適用と確認
+
+初回は一括更新せず、1台ずつ適用して通信を確認します。
+p14s・homeなどで確認してから、認証・NFSを提供するcalc-servや中継用のLenovoへ進みます。
+Tailscaleだけを復旧手段にせず、LAN経由のSSHまたは端末のコンソールを使える状態で実施します。
+
+対象端末の構成全体をビルドします。p14sの場合は次のとおりです。
+
+[source,sh]
+----
+nix build .#nixosConfigurations.nixos-keishis-p14s.config.system.build.toplevel --no-link
+----
+
+初回の方式変更では、稼働中のVM・コンテナの通信にも影響する可能性があります。
+対象端末のVM・コンテナを停止し、作業を保存してから適用します。
+
+[source,sh]
+----
+clan machines update nixos-keishis-p14s
+----
+
+適用後は対象端末を再起動します。
+再起動後にVM・コンテナを起動し、新しい方式で通信ルールが生成されることを確認します。
+通常の設定更新のたびに再起動するという意味ではありません。
+
+各端末で、次を確認します。
+
+[source,sh]
+----
+systemctl status nftables.service fail2ban.service --no-pager
+sudo nft list ruleset
+sudo fail2ban-client status
+----
+
+既存SSH接続の維持だけでなく、別の端末から新しいSSH接続を開始して確認します。
+p14sとcalc-servでは、次のログに `using nftables` があることと、
+`tailscale ping <接続先>` の成功も確認します。
+
+[source,sh]
+----
+journalctl -b -u tailscaled --no-pager
+----
+
+サービスごとの確認項目は次のとおりです。
+
+* calc-servのNFS：許可したLANからのマウントと読み書き、許可範囲外からの拒否
+* calc-servのKanidm：Lenovo経由のHTTPS接続とログイン、ほかの端末からTCP 8443への接続拒否
+* LenovoのHTTPS：LANからのVaultwarden・Kanidmへの接続、許可範囲外からの拒否
+* n100：HTTP・HTTPSによる既存サイトへの接続
+* p14s・home・calc-servのlibvirt：VMのDHCP・DNS・外部通信
+* p14sのPodman：コンテナのDNS・外部通信・使用中の公開ポート
+* Fail2ban：有効なjailの起動と遮断ルール
+
+新規SSH接続やサービスの通信に問題がある場合は、コンソールから以前のNixOS世代へ戻します。
+起動時に戻す場合は、ブートメニューで以前の世代を選択します。
+ルール全体のflushや、ファイアウォールの無効化で回避しないでください。
+
+== 検証範囲
+
+移行時には全5機のシステム構成を評価し、各端末のnftablesサービスをビルドして
+NixOS標準の `nft --check` によるルール検査を実行します。
+既存の公開ポート・NAT設定・送信元制限と、関連サービスの方式も比較します。
+これらの検証は実機への適用や、稼働中のVM・コンテナ・VPNの疎通確認を代替しません。
