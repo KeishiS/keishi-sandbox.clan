@@ -1,0 +1,35 @@
+[config]
+skip_core_tasks = true
+skip_rust_env_info = true
+skip_crate_env_info = true
+default_to_workspace = false
+
+[tasks.default]
+alias = "check"
+
+[tasks.fmt]
+description = "Format Nix and shell files."
+script_runner = "bash"
+script = '''
+set -euo pipefail
+nix fmt
+shfmt -w machines modules .envrc
+'''
+
+[tasks.check]
+description = "Check syntax, shell formatting, ShellCheck, flake evaluation, and whitespace."
+script_runner = "bash"
+script = '''
+set -euo pipefail
+shopt -s globstar nullglob
+nix-instantiate --parse **/*.nix >/dev/null
+shfmt -d machines modules .envrc
+shellcheck --shell=bash machines/**/*.sh modules/**/*.sh .envrc
+nix flake check --no-build
+git diff --check
+'''
+
+[tasks.build]
+description = "Build one machine without deploying: makers build <machine>"
+command = "nix"
+args = ["build", ".#nixosConfigurations.${CARGO_MAKE_TASK_ARGS}.config.system.build.toplevel", "--no-link"]

@@ -7,25 +7,34 @@
 `machines` はハードウェアや専用サービスなど端末固有の設定です。
 専用サービスは、その端末の `configuration.nix` から読み込みます。
 
-== 開発環境と整形
+== 開発環境と検証
 
 開発環境とformatterは `x86_64-linux` 向けに定義しています。
-`nix develop` でClan CLI、`shfmt`、`shellcheck` を使えるシェルを開きます。
-リポジトリのルートで `nix fmt` を実行すると、`nixfmt-tree` がNixファイルをまとめて整形します。
-特定のファイルだけを整形する場合は `nix fmt flake.nix` のように指定します。
-
-シェルスクリプトは `shfmt` で整形し、`shellcheck` で問題を検出します。
-開発シェル内で、変更したファイルをそれぞれのコマンドに指定してください。
-全シェルファイルを対象にする場合は、リポジトリのルートで次を実行します。
+`nix develop` でClan CLI、`cargo-make`、`shfmt`、`shellcheck` を使えるシェルを開きます。
+タスクは `Makefile.toml` で定義し、cargo-make付属の `makers` コマンドで実行します。
+Cargo本体は不要です。作業後はリポジトリのルートで次を実行します。
 
 [source,sh]
 ----
-shfmt -w machines modules .envrc
-git ls-files -z -- '*.sh' .envrc | xargs -0 -r shellcheck --shell=bash
+nix develop
+makers fmt
+makers check
 ----
 
-`shellcheck` の例はGitで追跡しているファイルが対象です。新規の未追跡ファイルは直接指定してください。
-`shfmt -d machines modules .envrc` では、書き換えずに整形差分を検査できます。
+`makers fmt` は `nix fmt` によるNixの整形と、`shfmt` によるシェルの整形を行います。
+シェルの整形対象は `machines/`・`modules/` 内のスクリプトと `.envrc` です。
+これらは `shfmt` が直接探索するため、Gitの追跡・無視設定には依存しません。
+`makers check` はNix・Bashの構文、シェルの整形差分、ShellCheck、
+`nix flake check --no-build` による設定評価、差分の空白エラーを検査します。
+Nixの構文検査は隠しディレクトリを除く配下の `*.nix`、シェルの検査は整形と同じディレクトリの `*.sh` と `.envrc` が対象です。
+ファイルは直接探索するため、未追跡ファイルも含み、Gitの無視設定には依存しません。
+
+`makers --list-all-steps` でタスク一覧を確認できます。
+`makers build nixos-keishis-p14s` のように端末名を1つ指定すると、その端末のシステムをビルドします。
+内部では `nix build .#nixosConfigurations.<端末名>.config.system.build.toplevel --no-link` を実行します。
+実機への適用は行いません。
+Clanによる適用や秘密情報の管理はタスクに含めず、ユーザーが手動で行います。
+
 エディターの基本設定と `shfmt` の書式は `.editorconfig` で管理します。
 `shfmt` に `-i` や `-ln` を指定すると `.editorconfig` が使われなくなるため、通常は指定しません。
 Nixの書式は `nixfmt` の標準に従います。
