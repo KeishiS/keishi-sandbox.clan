@@ -1,7 +1,7 @@
 = calc-servの移行
 
 Clanでの端末名は `nixos-keishis-calc-serv` です。
-現在の対象は基本設定、NFS、Kanidmとメール送信、Tailscale、GUI、GPU関連ツール、agent-sandboxです。HTTPSの入口はLenovoのCaddyに置きます。
+現在の対象は基本設定、NFS、Kanidmとメール送信、Tailscale、GUI、GPU関連ツール、agent-sandbox、Incusです。HTTPSの入口はLenovoのCaddyに置きます。
 Nextcloud・Koyomado・Renkan・LLM転送は未移行で、
 この構成を適用すると停止します。実機への適用はまだ行っていません。
 
@@ -43,6 +43,55 @@ calc-serv専用の設定は `machines/nixos-keishis-calc-serv/agent-sandbox/` �
 既存の `/sandbox/by-uid/<uid>` を専用ホームとして保持し、プロジェクトだけを選んで公開します。
 セッションごとのビルド・キャッシュ領域は終了時に削除します。
 初期化・プロファイル移行・GPU/KVM・worktreeの使い方は link:agent-sandbox.adoc[エージェント環境] を参照してください。
+
+[#incus]
+== Incus
+
+calc-servで `virtualisation.incus.enable = true` を設定します。
+`keishis` は `incus-admin` グループに所属し、Incusを管理できます。
+このグループはホストのroot相当の操作ができる管理権限を持ちます。
+権限の詳細は link:https://linuxcontainers.org/incus/docs/main/explanation/security/#local-access-to-the-incus-daemon[Incusの説明]を参照してください。
+
+calc-servでは、Kanidmの `server-users` をローカルの `incus` グループに対応付けます。
+所属ユーザーはユーザーごとの制限されたプロジェクト内でIncusを利用できます。
+適用後はログインし直し、`id -nG` に `incus` が含まれることと、`incus list` が成功することを確認します。
+以下のネットワーク・ストレージの初期化は、管理者の `keishis` で実行します。
+
+共通設定のnftablesを使用し、Incusが管理するテーブルを再読み込み時にも保持します。
+`llmbr0` からホストへのTCP 53・UDP 53/67を許可します。
+この許可設定はブリッジやDNS・DHCPサーバー自体を作成しません。
+Incusのネットワーク・ストレージ・プロファイルは、適用後に初期化します。
+
+リポジトリのルートで設定を適用します。
+
+[source,sh]
+----
+clan machines update nixos-keishis-calc-serv
+----
+
+calc-servへ新しくSSH接続し、グループ所属とサービスを確認します。
+既存のシェルやtmuxセッションでは、追加したグループが反映されない場合があります。
+
+[source,sh]
+----
+id -nG
+systemctl status incus.service --no-pager
+incus info
+----
+
+初期化用の `preseed.yaml` を用意している場合は、内容を確認してcalc-serv上で次を実行します。
+ネットワーク名はファイアウォール設定と同じ `llmbr0` にします。
+このリポジトリからpreseedを自動適用する設定はありません。
+
+[source,sh]
+----
+incus admin init --preseed < preseed.yaml
+incus network show llmbr0
+incus storage list
+----
+
+preseedを使わない場合は `incus admin init` で対話的に初期化します。
+初期化済みなら再実行は不要です。VM・コンテナを起動し、IPアドレスの取得、DNS解決、外部通信を確認してください。
 
 == Tailscale
 

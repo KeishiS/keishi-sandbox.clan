@@ -22,7 +22,8 @@ libvirt・Podman・Tailscaleなどのテーブルを一括削除しないよう�
 全端末のSSH、Avahi、n100のHTTP・HTTPS、p14sとcalc-servのTailscale、
 p14sのPodman用DNSの許可は、既存のNixOS設定から引き継ぎます。
 上記3つの制限付きポートを、全インターフェース向けの許可リストへ追加する必要はありません。
-Incusと `llmbr0` の設定は、この移行に含めません。
+移行後に追加したcalc-servのIncusと `llmbr0` の設定は、
+link:calc-serv.adoc#incus[calc-servのIncus設定]を参照してください。
 
 == 関連サービス
 
