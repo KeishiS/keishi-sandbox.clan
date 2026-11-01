@@ -6,7 +6,7 @@ die() {
     exit 1
 }
 
-if [[ $# == 1 && ( $1 == --help || $1 == -h ) ]]; then
+if [[ $# == 1 && ($1 == --help || $1 == -h) ]]; then
     printf '%s\n' 'Usage: agent-sandbox-prepare USER_OR_UID' \
         "Run as an administrator to prepare the specified user's sandbox directories."
     exit 0
@@ -19,10 +19,10 @@ readonly sandbox_root="${AGENT_SANDBOX_ROOT:?AGENT_SANDBOX_ROOT is not set}"
 passwd_entry="$(getent passwd -- "$1")" || die "user $1 is not known to NSS"
 IFS=: read -r resolved_name _ target_uid target_gid _ _ _ <<<"$passwd_entry"
 case "$target_uid" in
-    "" | *[!0-9]*) die "invalid NSS identity: uid" ;;
+"" | *[!0-9]*) die "invalid NSS identity: uid" ;;
 esac
 case "$target_gid" in
-    "" | *[!0-9]*) die "invalid NSS identity: gid" ;;
+"" | *[!0-9]*) die "invalid NSS identity: gid" ;;
 esac
 [[ $target_uid != 0 ]] || die "root does not need an agent sandbox"
 [[ -n $resolved_name && $(id -u -- "$resolved_name") == "$target_uid" && $(id -g -- "$resolved_name") == "$target_gid" ]] ||

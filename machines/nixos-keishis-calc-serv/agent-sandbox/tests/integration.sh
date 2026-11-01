@@ -41,7 +41,10 @@ cleanup_active() {
 }
 trap cleanup_active EXIT
 
-fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+fail() {
+    printf 'FAIL: %s\n' "$*" >&2
+    exit 1
+}
 pass() { printf 'PASS: %s\n' "$*"; }
 assert_clean() {
     [[ -z $(find "$session_root" -mindepth 1 -maxdepth 1 -name 'session.*' -print -quit) ]] ||
@@ -63,14 +66,14 @@ similar_root_project="${project_root}-suffix/outside"
 mkdir -p "$sandbox_home" "$session_root" "$project" "$second_project" \
     "$outside_project" "$similar_root_project" "$fixture/storage" "$fixture/bin"
 chmod 700 "$sandbox_home" "$session_root" "$project_root"
-printf 'host-private\n' > "$host_home/private-marker"
-printf 'other-project\n' > "$second_project/private-marker"
-printf 'storage-private\n' > "$fixture/storage/private-marker"
-printf 'persistent-home\n' > "$sandbox_home/home-marker"
+printf 'host-private\n' >"$host_home/private-marker"
+printf 'other-project\n' >"$second_project/private-marker"
+printf 'storage-private\n' >"$fixture/storage/private-marker"
+printf 'persistent-home\n' >"$sandbox_home/home-marker"
 
 # A mock only for GC-root registration: actual nix-store would modify the host
 # user's auto roots. Preserve its relevant --realise/--add-root contract.
-cat > "$fixture/bin/nix-store" <<EOF
+cat >"$fixture/bin/nix-store" <<EOF
 #!$bash_bin
 set -euo pipefail
 target=
@@ -112,7 +115,7 @@ run() {
 expect_failure() {
     local description=$1
     shift
-    if run "$@" > "$fixture/failure-output" 2>&1; then
+    if run "$@" >"$fixture/failure-output" 2>&1; then
         cat "$fixture/failure-output" >&2
         fail "$description unexpectedly succeeded"
     fi
@@ -122,10 +125,10 @@ expect_failure() {
 
 expect_project_rejected() {
     local description=$1 cwd=$2
-    if run "$cwd" -- "$bash_bin" -c : > "$fixture/failure-output" 2>&1; then
+    if run "$cwd" -- "$bash_bin" -c : >"$fixture/failure-output" 2>&1; then
         fail "$description unexpectedly succeeded"
     fi
-    if [[ $(< "$fixture/failure-output") != *"run inside a project under $project_root"* ]]; then
+    if [[ $(<"$fixture/failure-output") != *"run inside a project under $project_root"* ]]; then
         cat "$fixture/failure-output" >&2
         fail "$description failed for an unrelated reason"
     fi
@@ -137,9 +140,9 @@ expect_project_rejected() {
 git -C "$project" init -q
 git -C "$project" -c user.name=SandboxTest -c user.email=sandbox@example.invalid \
     commit --allow-empty -qm initial
-printf 'tracked source\n' > "$project/source.txt"
+printf 'tracked source\n' >"$project/source.txt"
 mkdir "$project/tracked-output"
-printf 'tracked data\n' > "$project/tracked-output/data"
+printf 'tracked data\n' >"$project/tracked-output/data"
 git -C "$project" add source.txt tracked-output
 git -C "$project" -c user.name=SandboxTest -c user.email=sandbox@example.invalid \
     commit -qm source
@@ -180,7 +183,7 @@ pass 'worktree, UID, network, file isolation, persistence and build cleanup'
 # access. Reclaim these physically without chmod following a project symlink.
 readonly_project_dir="$project/persistent-readonly"
 mkdir "$readonly_project_dir"
-printf 'persistent protected data\n' > "$readonly_project_dir/source"
+printf 'persistent protected data\n' >"$readonly_project_dir/source"
 chmod 444 "$readonly_project_dir/source"
 chmod 555 "$readonly_project_dir"
 run "$worktree" -- "$bash_bin" -eu -c '
@@ -194,8 +197,8 @@ run "$worktree" -- "$bash_bin" -eu -c '
 ' test "$readonly_project_dir"
 assert_clean
 [[ $(stat -c %a "$readonly_project_dir") == 555 &&
-   $(stat -c %a "$readonly_project_dir/source") == 444 &&
-   $(cat "$readonly_project_dir/source") == 'persistent protected data' ]] ||
+$(stat -c %a "$readonly_project_dir/source") == 444 &&
+$(cat "$readonly_project_dir/source") == 'persistent protected data' ]] ||
     fail 'session cleanup followed a symlink into the persistent project'
 pass 'read-only build trees reclaimed without modifying persistent symlink targets'
 
@@ -227,7 +230,7 @@ run "$project" -- "$bash_bin" -eu -c '
 [[ -s $fixture/pins ]] || fail 'profile was not pinned'
 while IFS= read -r pin; do
     [[ ! -e $pin && ! -L $pin ]] || fail 'session GC pin survived exit'
-done < "$fixture/pins"
+done <"$fixture/pins"
 assert_clean
 pass 'stable profile symlink chain and temporary GC pin'
 if [[ ${AGENT_SANDBOX_TEST_DAEMON:-0} != 1 ]]; then
@@ -236,7 +239,7 @@ fi
 
 # Hiding an untracked output directory must discard only newly generated data.
 mkdir -p "$worktree/build-output"
-printf 'keep existing output\n' > "$worktree/build-output/host-file"
+printf 'keep existing output\n' >"$worktree/build-output/host-file"
 run "$worktree" --scratch build-output -- "$bash_bin" -eu -c '
     [[ ! -e build-output/host-file ]]
     printf discard > build-output/new-file
@@ -287,11 +290,11 @@ active_launcher=$(cat "$fixture/launcher-pid")
 live_session=$(cat "$worktree/live-session")
 mkdir "$session_root/session.abandoned"
 touch "$session_root/session.abandoned/.lock"
-printf garbage > "$session_root/session.abandoned/generated-output"
+printf garbage >"$session_root/session.abandoned/generated-output"
 mkdir -p "$session_root/session.abandoned/build/read-only/nested" \
     "$session_root/session.abandoned/build/no-access/nested"
-printf garbage > "$session_root/session.abandoned/build/read-only/nested/output"
-printf garbage > "$session_root/session.abandoned/build/no-access/nested/output"
+printf garbage >"$session_root/session.abandoned/build/read-only/nested/output"
+printf garbage >"$session_root/session.abandoned/build/no-access/nested/output"
 chmod 555 "$session_root/session.abandoned/build/read-only" \
     "$session_root/session.abandoned/build/read-only/nested" \
     "$session_root/session.abandoned/build/no-access/nested"
@@ -301,8 +304,8 @@ run "$project" --clean
 [[ -d $live_session && ! -d $session_root/session.abandoned ]] ||
     fail 'cleanup removed a live session or kept abandoned data'
 [[ $(stat -c %a "$readonly_project_dir") == 555 &&
-   $(stat -c %a "$readonly_project_dir/source") == 444 &&
-   $(cat "$readonly_project_dir/source") == 'persistent protected data' ]] ||
+$(stat -c %a "$readonly_project_dir/source") == 444 &&
+$(cat "$readonly_project_dir/source") == 'persistent protected data' ]] ||
     fail 'abandoned cleanup followed a symlink into the persistent project'
 run "$worktree" -- "$bash_bin" -eu -c '
     [[ $AGENT_SANDBOX_SESSION != "$1" && ! -e $1/tmp ]]
@@ -354,7 +357,7 @@ pass 'nonzero status preserved and failed session cleaned'
 # for the final validation on a development host.
 python_bin=${AGENT_SANDBOX_TEST_PYTHON:-$(command -v python3 || true)}
 if [[ -n $python_bin ]]; then
-    printf "PS1='SANDBOX_PROMPT> '\nexport PS1\n" > "$sandbox_home/.bash_profile"
+    printf "PS1='SANDBOX_PROMPT> '\nexport PS1\n" >"$sandbox_home/.bash_profile"
     "$python_bin" - "$bwrap_bin" "$bash_bin" "$launcher" "$fixture" "$project" "$host_home" <<'PY'
 import errno
 import fcntl

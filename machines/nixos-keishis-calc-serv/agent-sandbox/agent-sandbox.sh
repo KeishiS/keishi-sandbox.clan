@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-die() { printf 'agent-sandbox: %s\n' "$*" >&2; exit 1; }
+die() {
+    printf 'agent-sandbox: %s\n' "$*" >&2
+    exit 1
+}
 usage() {
     cat <<'EOF'
 Usage: agent-sandbox [--gpu] [--kvm] [--scratch RELATIVE_DIR]... [-- COMMAND...]
@@ -17,13 +20,32 @@ gpu=0 kvm=0 clean=0
 scratch=()
 while [[ $# -gt 0 ]]; do
     case $1 in
-        --gpu) gpu=1; shift ;;
-        --kvm) kvm=1; shift ;;
-        --scratch) [[ $# -ge 2 ]] || die '--scratch requires a relative directory'; scratch+=("$2"); shift 2 ;;
-        --clean) clean=1; shift ;;
-        --help|-h) usage; exit 0 ;;
-        --) shift; break ;;
-        *) die "unknown option: $1 (use -- before a command)" ;;
+    --gpu)
+        gpu=1
+        shift
+        ;;
+    --kvm)
+        kvm=1
+        shift
+        ;;
+    --scratch)
+        [[ $# -ge 2 ]] || die '--scratch requires a relative directory'
+        scratch+=("$2")
+        shift 2
+        ;;
+    --clean)
+        clean=1
+        shift
+        ;;
+    --help | -h)
+        usage
+        exit 0
+        ;;
+    --)
+        shift
+        break
+        ;;
+    *) die "unknown option: $1 (use -- before a command)" ;;
     esac
 done
 
@@ -36,8 +58,8 @@ gid=$(id -g)
 sandbox_home="$root/by-uid/$uid"
 projects="$root/projects/$uid"
 sessions="$root/sessions/$uid"
-if (( clean )); then
-    (( !gpu && !kvm && ${#scratch[@]} == 0 && $# == 0 )) || die '--clean must be used alone'
+if ((clean)); then
+    ((!gpu && !kvm && ${#scratch[@]} == 0 && $# == 0)) || die '--clean must be used alone'
 fi
 for dir in "$sandbox_home" "$projects" "$sessions"; do
     [[ ! -L $dir && -d $dir ]] || die "missing directory: $dir (ask an administrator to run: agent-sandbox-prepare $uid)"
@@ -69,7 +91,10 @@ clean_sessions() {
     done
     exec {allocation}>&-
 }
-if (( clean )); then clean_sessions; exit 0; fi
+if ((clean)); then
+    clean_sessions
+    exit 0
+fi
 
 cwd=$(pwd -P)
 [[ $cwd == "$projects/"* ]] || die "run inside a project under $projects"
@@ -103,11 +128,11 @@ for path in "${scratch[@]}"; do
 done
 
 device_args=()
-if (( gpu )); then
+if ((gpu)); then
     [[ -c /dev/kfd && -r /dev/kfd && -w /dev/kfd ]] || die 'GPU requested but /dev/kfd is unavailable or inaccessible'
     shopt -s nullglob
     render_nodes=(/dev/dri/renderD*)
-    (( ${#render_nodes[@]} )) || die 'GPU requested but no render nodes exist'
+    ((${#render_nodes[@]})) || die 'GPU requested but no render nodes exist'
     device_args+=(--ro-bind /sys /sys --dev-bind /dev/kfd /dev/kfd
         --ro-bind-try /run/opengl-driver /run/opengl-driver
         --ro-bind-try /etc/OpenCL/vendors /etc/OpenCL/vendors)
@@ -116,7 +141,7 @@ if (( gpu )); then
         device_args+=(--dev-bind "$node" "$node")
     done
 fi
-if (( kvm )); then
+if ((kvm)); then
     [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]] || die 'KVM requested but /dev/kvm is unavailable or inaccessible (check kvm group membership)'
     device_args+=(--dev-bind /dev/kvm /dev/kvm)
 fi
