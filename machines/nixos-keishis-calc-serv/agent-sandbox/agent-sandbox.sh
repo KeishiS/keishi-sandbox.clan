@@ -209,6 +209,8 @@ args=(
     --ro-bind-try /etc/nix/nix.conf /etc/nix/nix.conf
     --ro-bind-try /etc/nix/registry.json /etc/nix/registry.json
     --ro-bind "$AGENT_SANDBOX_CACERT" /etc/ssl/certs/ca-certificates.crt
+    --ro-bind "$AGENT_SANDBOX_CODEX_CONFIG" /etc/codex/config.toml
+    --ro-bind "$AGENT_SANDBOX_CLAUDE_CONFIG" /etc/claude-code/managed-settings.json
     --ro-bind-try /etc/resolv.conf /etc/resolv.conf
     --ro-bind-try /etc/hosts /etc/hosts
     --ro-bind-try /run/current-system /run/current-system

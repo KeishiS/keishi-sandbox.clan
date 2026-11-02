@@ -55,6 +55,10 @@ export AGENT_SANDBOX_ROOT="$fixture/sandbox"
 export AGENT_SANDBOX_BASH="$bash_bin"
 export AGENT_SANDBOX_ENV="$env_bin"
 export AGENT_SANDBOX_CACERT="${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}"
+export AGENT_SANDBOX_CODEX_CONFIG="$fixture/codex-config.toml"
+export AGENT_SANDBOX_CLAUDE_CONFIG="$fixture/claude-settings.json"
+printf 'codex-system-settings\n' >"$AGENT_SANDBOX_CODEX_CONFIG"
+printf 'claude-system-settings\n' >"$AGENT_SANDBOX_CLAUDE_CONFIG"
 host_home="$fixture/host-home"
 sandbox_home="$AGENT_SANDBOX_ROOT/by-uid/$caller_uid"
 project_root="$AGENT_SANDBOX_ROOT/projects/$caller_uid"
@@ -162,6 +166,14 @@ run "$worktree" -- "$bash_bin" -eu -c '
     [[ ! -e /dev/kvm && ! -e /dev/kfd ]]
     [[ ! -e /dev/dri/renderD128 ]]
     [[ -r /etc/nix/nix.conf && -r $SSL_CERT_FILE ]]
+    [[ $(cat /etc/codex/config.toml) == codex-system-settings ]]
+    [[ $(cat /etc/claude-code/managed-settings.json) == claude-system-settings ]]
+    for config_file in /etc/codex/config.toml /etc/claude-code/managed-settings.json; do
+        if (printf overwritten > "$config_file") 2>/dev/null; then
+            printf "System configuration is writable: %s\n" "$config_file" >&2
+            exit 1
+        fi
+    done
     [[ $(git rev-parse --show-toplevel) == "$2" ]]
     [[ $(git rev-parse --git-common-dir) == "$7/.git" ]]
     printf "saved\n" > "$HOME/new-home-file"
@@ -177,7 +189,7 @@ run "$worktree" -- "$bash_bin" -eu -c '
     fail 'persistent writes were lost'
 [[ ! -e $(cat "$worktree/session-path") ]] || fail 'build/cache/temp files survived exit'
 assert_clean
-pass 'worktree, UID, network, file isolation, persistence and build cleanup'
+pass 'worktree, UID, network, file isolation, read-only CLI settings, persistence and build cleanup'
 
 # Builds can leave read-only trees, including directories without search/read
 # access. Reclaim these physically without chmod following a project symlink.

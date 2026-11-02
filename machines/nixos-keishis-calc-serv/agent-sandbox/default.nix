@@ -34,6 +34,8 @@ let
       AGENT_SANDBOX_BASH = "${pkgs.bashInteractive}/bin/bash";
       AGENT_SANDBOX_ENV = "${pkgs.coreutils}/bin/env";
       AGENT_SANDBOX_CACERT = config.environment.etc."ssl/certs/ca-certificates.crt".source;
+      AGENT_SANDBOX_CODEX_CONFIG = config.environment.etc."codex/config.toml".source;
+      AGENT_SANDBOX_CLAUDE_CONFIG = config.environment.etc."claude-code/managed-settings.json".source;
       AGENT_SANDBOX_RUNTIME_PATH = lib.makeBinPath runtimeInputs;
       AGENT_SANDBOX_NIX_LD = lib.optionalString config.programs.nix-ld.enable "${config.programs.nix-ld.package}/libexec/nix-ld";
     };
