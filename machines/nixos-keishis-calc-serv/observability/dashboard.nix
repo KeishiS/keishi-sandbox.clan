@@ -123,25 +123,6 @@ let
     }
   ];
 
-  results = [
-    {
-      type = "value";
-      options = {
-        "true" = mark "呼出成功" "#15803D";
-        "false" = mark "呼出失敗" "#DC2626";
-        approved = mark "実行承認" "#475569";
-        approved_for_session = mark "実行承認" "#475569";
-        approved_with_amendment = mark "実行承認" "#475569";
-        approved_mcp_policy_amendment = mark "実行承認" "#475569";
-        approved_with_network_policy_allow = mark "実行承認" "#475569";
-        accept = mark "実行承認" "#475569";
-        denied = mark "実行拒否" "#DC2626";
-        denied_with_network_policy_deny = mark "実行拒否" "#DC2626";
-        reject = mark "実行拒否" "#DC2626";
-      };
-    }
-  ];
-
   newest = fields: ''
     | sort by (_time) desc
     | fields *
@@ -376,9 +357,6 @@ in
       # 本文はCodexの診断ログだけ要約に使う。Claude Codeの本文はイベント名である。
       query = ''
         ${baseQuery}
-        | format "<success>" as result
-        | format if (decision:*) "<decision>" as result
-        | format if (event.name:="codex.sandbox_outcome") "<outcome>" as result
         | unpack_json if (arguments:*) from arguments fields (cmd)
         | unpack_json if (tool_parameters:*) from tool_parameters fields (full_command)
         | format "<cmd><full_command>" as command
@@ -389,7 +367,7 @@ in
         | format if (summary:="") "<error>" as summary
         | format if (summary:="") "<error.message>" as summary
         | format if (summary:="" agent:="codex") "<_msg>" as summary
-        ${newest "_time, agent, host, log_group, category, event.name, tool, result, duration_ms, summary, command, is_wrapper"}
+        ${newest "_time, agent, host, log_group, category, event.name, tool, duration_ms, summary, command, is_wrapper"}
       '';
       columns = [
         (column "Time" "時刻")
@@ -398,7 +376,6 @@ in
         (column "category" "分類")
         (column "event.name" "イベント")
         (column "tool" "ツール")
-        (column "result" "呼出成否・承認")
         (column "duration_ms" "所要時間（ms）")
         (column "summary" "要約")
         (column "command" "シェルコマンド")
@@ -406,7 +383,6 @@ in
       ];
       overrides = [
         (colored "分類" categories)
-        (colored "呼出成否・承認" results)
         {
           matcher = {
             id = "byName";

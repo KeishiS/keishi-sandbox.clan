@@ -250,7 +250,6 @@ activity, detail, tokens, output_tokens = dashboard["panels"]
 rows = query(expression(activity, host="^test-host$"))
 assert len(rows) == 11, rows
 shell = next(row for row in rows if row.get("command") == "printf fixture")
-assert shell["result"] == "true"
 assert shell["tool"] == "functions.exec_command" and shell["is_wrapper"] == "false"
 assert next(row for row in rows if row.get("tool") == "functions.exec")["is_wrapper"] == "true"
 assert next(row for row in rows if row.get("summary", "").startswith("runtime metrics"))["category"] == "internal"
@@ -274,11 +273,13 @@ for index, (_, _, expected) in enumerate(classification_cases):
     expected_group = "main" if expected in {"input", "request", "response", "tool", "orchestration", "approval", "rejection"} else "appendix"
     assert classified[0]["log_group"] == expected_group, classified
     if classification_cases[index][0].get("event.name") == "codex.sandbox_outcome" and expected == "rejection":
-        assert classified[0]["result"] == "denied", classified
+        original = query(f'case_id:="{index}" ' + expression(detail, host="^classification-host$"))
+        assert original[0]["outcome"] == "denied", original
 details = query(expression(detail, host="^test-host$"))
 assert len(details) == 11, details
 assert len(query(expression(detail, host="^test-host$", scope="main"))) == 8
 shell_detail = next(row for row in details if row.get("call_id") == "shell-call" and "output" in row)
+assert shell_detail["success"] == "true"
 assert shell_detail["conversation.id"] == "codex-session" and shell_detail["output_truncated"] == "true"
 assert any(row.get("tool_use_id") == "claude-call" for row in details)
 assert any(row.get("turn_id") == "test-turn" for row in details)
