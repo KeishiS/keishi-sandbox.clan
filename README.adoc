@@ -178,6 +178,14 @@ export OTEL_EXPORTER_OTLP_LOGS_HEADERS="Authorization=Basic $(printf 'ingest:%s'
 端末名は英数字・ハイフンなどURLでそのまま使用できる名前にしてください。
 `agent` と `host` をログの保存単位に使い、会話IDは通常の検索項目として保持します。
 
+Codexを起動するシェルの起動設定に、送信先の環境変数を追加します。
+IPアドレス、ポート、パス、クエリ文字列を含むURL全体を指定します。
+
+[source,sh]
+----
+export OTEL_EXPORTER_OTLP_LOGS_ENDPOINT="http://<Tailscale IPv4>:9428/insert/opentelemetry/v1/logs?_stream_fields=agent,host&extra_fields=agent=codex,host=<端末名>"
+----
+
 Codexの `~/.codex/config.toml` の既存の `[otel]` を更新します。
 旧OpenObserveのexporter設定と二重に定義しないでください。
 
@@ -187,13 +195,30 @@ Codexの `~/.codex/config.toml` の既存の `[otel]` を更新します。
 environment = "calc-serv"
 log_user_prompt = false
 log_agent_responses = true
-exporter = { otlp-http = { endpoint = "http://<Tailscale IPv4>:9428/insert/opentelemetry/v1/logs?_stream_fields=agent,host&extra_fields=agent=codex,host=<端末名>", protocol = "binary" } }
+exporter = { otlp-http = { endpoint = "", protocol = "binary" } }
 ----
 
-Codex 0.166.0ではOTelヘッダー内の環境変数参照は展開されないため、上の環境変数で
-認証情報を渡します。共有サーバーを使う場合は、作業を終えてから同じ環境変数の下で
-`codex app-server daemon restart` を実行します。画面だけの再起動では、起動済みの
-共有サーバーに新しい環境変数が渡りません。`--no-daemon` を毎回付ける必要はありません。
+Codex 0.166.0では `endpoint` の項目が必須なので、省略せず空文字を指定します。
+この場合、使用しているOpenTelemetry SDKが `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` を参照します。
+設定ファイルに空文字以外のURLが残っていると、環境変数よりそちらが優先されます。
+`endpoint = "${OTEL_EXPORTER_OTLP_LOGS_ENDPOINT}"` のような変数展開の指定は使いません。
+環境変数を設定し忘れた場合はVictoriaLogsへ送信されないため、起動前に設定してください。
+この挙動は https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/otel/src/provider.rs[Codexのexporter生成処理]と
+https://github.com/open-telemetry/opentelemetry-rust/blob/v0.31.0/opentelemetry-otlp/src/exporter/http/mod.rs[OpenTelemetry SDK 0.31.0のendpoint解決処理]に基づきます。
+
+OTelヘッダー内の環境変数参照も展開されないため、認証情報は前述の
+`OTEL_EXPORTER_OTLP_LOGS_HEADERS` で渡します。共有サーバーを使う場合は作業を終え、
+送信先と認証情報の両方を設定したシェルで次を実行します。
+
+[source,sh]
+----
+codex app-server daemon restart
+codex
+----
+
+画面だけの再起動では、起動済みの共有サーバーに新しい環境変数が渡りません。
+送信先を変更した場合も同様に共有サーバーを再起動します。
+`--no-daemon` を毎回付ける必要はありません。
 
 Claude Codeの `~/.claude/settings.json` では、既存の `env` に次を統合します。
 今回の構成では、ユーザー入力の本文を伏せ、ツール引数と応答の追加収集を有効にします。
@@ -233,14 +258,18 @@ https://code.claude.com/docs/en/monitoring-usage[Claude Codeの監視設定]で�
 元のログを保存し、表示時にLogsQLで分類・要約・コマンドを計算します。
 ルールの修正はVictoriaLogsに保存済みのログにも反映されます。
 
-「実行履歴」と「ツールと応答の原文」の2つの表を縦に並べています。
+上段に色付きの表「実行履歴」、下段にLogsパネル「ツールと応答の原文」を配置しています。
 エージェントを選び、端末と会話IDの欄で絞り込みます。後者2つは正規表現で、
 `.*` が全件、`^端末名$` や `^会話ID$` が完全一致です。
-検索期間は右上で指定し、各表にはその期間の最新200件を表示します。
+検索期間は右上で指定し、各パネルには対象となるログの最新200件を表示します。
 
 分類はユーザー入力・応答・ツール実行と承認・API通信・使用量と性能・内部診断の6種類です。
 分類と呼出成否を色分けし、本文だけの診断ログにも分類を付けます。
-コマンドや長い出力はセルの詳細表示で確認します。
+上段ではセルの検査アイコンから、コマンドや長い出力を確認します。
+下段ではツール実行・承認・応答のログ行をクリックすると、その行の下に詳細が開きます。
+項目を限定せず、保存された全属性と元の本文を表示用のJSONにまとめているため、
+引数・出力・応答に加え、会話IDや個々のツール固有の属性も確認できます。
+エージェント・端末・会話IDの絞り込みは両方のパネルに適用されます。
 
 * 会話の対応：Codexの `conversation.id`、Claude Codeの `session.id`
 * 呼び出しの対応：Codexの `call_id`、Claude Codeの `tool_use_id`
@@ -251,7 +280,7 @@ https://code.claude.com/docs/en/monitoring-usage[Claude Codeの監視設定]で�
 コマンドが成功したかは出力内の終了コードも確認してください。
 `外側のexec` がtrueの行は、複数のツールを呼ぶ外側の処理です。
 内側の `exec_command` やMCPツールと併せて件数を数えると、同じ操作を重複して数えることがあります。
-省略フラグがtrueなら、送信元で内容が切られており、セルを開いても全文は復元できません。
+省略フラグがtrueなら、送信元で内容が切られており、詳細を開いても全文は復元できません。
 フラグがない場合も、ツールやCLI固有の制限により全文が送られているとは限りません。
 
 === OpenObserveからの切り替えと検証

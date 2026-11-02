@@ -40,6 +40,16 @@ with sync_playwright() as p:
             return colors;
         }""")
         assert any(f"rgb({rgb})" in c or f"rgba({rgb}," in c for c in colors), colors
+
+    # Click a real log row and inspect a field that the former table did not fetch.
+    log_line = page.locator("[data-log-index]").filter(has_text="extra-attribute-preserved").first
+    log_line.click()
+    page.get_by_text("detail_marker", exact=True).first.wait_for()
+    page.get_by_text("extra-attribute-preserved", exact=True).first.wait_for()
+    page.get_by_text("output_truncated", exact=True).first.wait_for()
+    page.get_by_text("conversation.id", exact=True).first.wait_for()
+    page.screenshot(path="/tmp/agent-activity.png", full_page=True)
+
     # Exercise Grafana's variable interpolation, including a regex with anchors.
     page.goto(url + "?var-agent=claude-code&var-host=%5Etest-host%24&var-session=%5Eclaude-session%24",
               wait_until="domcontentloaded")
@@ -50,4 +60,4 @@ with sync_playwright() as p:
     assert page.get_by_text("printf fixture", exact=True).count() == 0
     browser.close()
 
-print("PASS: dashboard rendering, colored categories, agent/host/session filters")
+print("PASS: dashboard rendering, colored categories, log row details, agent/host/session filters")

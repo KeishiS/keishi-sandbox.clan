@@ -141,9 +141,12 @@ let
     | fields ${fields}'';
 
   # OTLPの属性名を保持する。OpenObserve側で変換されたアンダースコア名は使わない。
-  baseQuery = ''
+  logFilter = ''
     agent:~"$agent" host:~''${host:doublequote}
     (conversation.id:~''${session:doublequote} or session.id:~''${session:doublequote})
+  '';
+  baseQuery = ''
+    ${logFilter}
     | format "<conversation.id><session.id>" as session
     | format "<call_id><tool_use_id>" as invocation
     | format "<tool_name>" as tool
@@ -233,34 +236,46 @@ in
         (colored "呼出成否・承認" results)
       ];
     })
-    (table {
+    {
       id = 2;
       title = "ツールと応答の原文";
-      y = 18;
-      h = 14;
-      query = ''
-        ${baseQuery}
-        | filter event.name:~"(tool_result|tool_decision|agent_response|assistant_response)$"
-        ${newest "_time, agent, host, event.name, tool, session, invocation, turn_id, request_id, arguments, tool_parameters, tool_input, output, response, output_truncated, response_truncated"}
-      '';
-      columns = [
-        (column "Time" "時刻")
-        (column "agent" "エージェント")
-        (column "host" "端末")
-        (column "event.name" "イベント")
-        (column "tool" "ツール")
-        (column "session" "セッション")
-        (column "invocation" "呼出ID")
-        (column "turn_id" "ターンID")
-        (column "request_id" "API要求ID")
-        (column "arguments" "引数（Codex）")
-        (column "tool_parameters" "パラメーター（Claude Code）")
-        (column "tool_input" "入力（Claude Code）")
-        (column "output" "出力（Codex）")
-        (column "response" "応答")
-        (column "output_truncated" "出力の省略")
-        (column "response_truncated" "応答の省略")
+      description = "ログ行をクリックして詳細を展開します。送信時に省略された内容は復元できません。";
+      type = "logs";
+      inherit datasource;
+      gridPos = {
+        x = 0;
+        y = 18;
+        w = 24;
+        h = 14;
+      };
+      targets = [
+        {
+          refId = "A";
+          inherit datasource;
+          queryType = "instant";
+          maxLines = 200;
+          # 本文がないCodexのイベントも表示できるよう、元の全項目をJSONにまとめる。
+          # _msgが元からある場合もJSON内に保持する。保存済みデータは変更しない。
+          expr = ''
+            ${logFilter}
+            event.name:~"(tool_result|tool_decision|agent_response|assistant_response)$"
+            | sort by (_time) desc
+            | limit 200
+            | pack_json as _msg
+          '';
+        }
       ];
-    })
+      options = {
+        enableLogDetails = true;
+        detailsMode = "inline";
+        showTime = true;
+        showLabels = false;
+        showCommonLabels = false;
+        wrapLogMessage = false;
+        prettifyLogMessage = false;
+        sortOrder = "Descending";
+        dedupStrategy = "none";
+      };
+    }
   ];
 }

@@ -109,7 +109,8 @@ if "--verify-existing" not in sys.argv:
         ({**common, "event.name": "codex.tool_result", "call_id": "shell-call",
           "tool_namespace": "functions", "tool_name": "exec_command",
           "arguments": json.dumps({"cmd": "printf fixture"}), "success": "true",
-          "output": "fixture output; Process exited with code 2", "output_truncated": "true"}, None),
+          "output": "fixture output; Process exited with code 2\nsecond-line detail marker",
+          "detail_marker": "extra-attribute-preserved", "output_truncated": "true"}, None),
         ({**common, "event.name": "codex.tool_result", "call_id": "wrapper-call",
           "tool_namespace": "functions", "tool_name": "exec", "success": "true",
           "arguments": "text(await tools.exec_command({cmd: 'printf fixture'}));",
@@ -165,6 +166,11 @@ assert len(details) == 6, details
 assert any(row.get("turn_id") == "test-turn" for row in details)
 assert any(row.get("request_id") == "claude-request" for row in details)
 assert any(row.get("output_truncated") == "true" for row in details)
+assert next(row for row in details if row.get("call_id") == "shell-call" and "output" in row)["detail_marker"] == "extra-attribute-preserved"
+for row in details:
+    original = next(item for item in raw if item["_time"] == row["_time"])
+    packed = json.loads(row["_msg"])
+    assert all(packed.get(key) == value for key, value in original.items()), (original, packed)
 
 # Query through the signed datasource plugin, not just directly against VictoriaLogs.
 for panel in dashboard["panels"]:
