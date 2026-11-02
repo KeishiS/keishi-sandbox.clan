@@ -17,8 +17,6 @@ let
       query,
       columns,
       overrides ? [ ],
-      maxLines ? 200,
-      numericFields ? [ ],
     }:
     let
       indexed =
@@ -50,7 +48,7 @@ let
           inherit datasource;
           expr = query;
           queryType = "instant";
-          inherit maxLines;
+          maxLines = 200;
         }
       ];
       transformations = [
@@ -63,27 +61,12 @@ let
             keepTime = true;
           };
         }
-      ]
-      ++ (
-        if numericFields == [ ] then
-          [ ]
-        else
-          [
-            {
-              id = "convertFieldType";
-              options.conversions = map (targetField: {
-                inherit targetField;
-                destinationType = "number";
-              }) numericFields;
-            }
-          ]
-      )
-      ++ [
         {
           id = "organize";
           options = {
             indexByName = indexed (i: _: i);
             renameByName = indexed (_: item: item.label);
+            excludeByName.log_group = true;
           };
         }
       ];
@@ -124,13 +107,18 @@ let
     {
       type = "value";
       options = {
-        input = mark "ユーザー入力" "#2563EB";
-        response = mark "エージェント応答" "#16A34A";
-        tool = mark "ツール実行・承認" "#7C3AED";
-        api = mark "API通信" "#0891B2";
-        usage = mark "使用量・性能" "#D97706";
-        internal = mark "内部診断" "#6B7280";
-        other = mark "その他" "#64748B";
+        input = mark "ユーザ入力" "#2563EB";
+        request = mark "モデル応答要求" "#0284C7";
+        response = mark "モデル応答" "#16A34A";
+        tool = mark "ツール実行結果" "#7C3AED";
+        approval = mark "実行の承認" "#475569";
+        rejection = mark "実行の拒否" "#DC2626";
+        orchestration = mark "ツール群実行結果" "#78716C";
+        api = mark "補足: API通信" "#0891B2";
+        usage = mark "補足: 使用量" "#D97706";
+        latency = mark "補足: 応答時間" "#A16207";
+        internal = mark "補足: 内部診断" "#6B7280";
+        other = mark "補足: その他" "#64748B";
       };
     }
   ];
@@ -142,8 +130,13 @@ let
         "true" = mark "呼出成功" "#15803D";
         "false" = mark "呼出失敗" "#DC2626";
         approved = mark "実行承認" "#475569";
+        approved_for_session = mark "実行承認" "#475569";
+        approved_with_amendment = mark "実行承認" "#475569";
+        approved_mcp_policy_amendment = mark "実行承認" "#475569";
+        approved_with_network_policy_allow = mark "実行承認" "#475569";
         accept = mark "実行承認" "#475569";
         denied = mark "実行拒否" "#DC2626";
+        denied_with_network_policy_deny = mark "実行拒否" "#DC2626";
         reject = mark "実行拒否" "#DC2626";
       };
     }
@@ -151,6 +144,7 @@ let
 
   newest = fields: ''
     | sort by (_time) desc
+    | fields *
     | limit 200
     | fields ${fields}'';
 
@@ -159,8 +153,29 @@ let
     agent:~"$agent" host:~''${host:doublequote}
     (conversation.id:~''${session:doublequote} or session.id:~''${session:doublequote})
   '';
+
+  # 主要を優先する。使用量の集計はこの表示用分類とは独立して行う。
+  classify = ''
+    | format "other" as category
+    | format if (event.name:~"^(codex[.])?(api_request|api_error|api_refusal|sse_event|websocket_connect|websocket_event)$" or (agent:="gemini" event.name:in("gemini_cli.api_error", "gemini_cli.api_response"))) "api" as category
+    | format if ((event.name:~"^(codex[.])?sse_event$" event.kind:="response.completed") or (agent:="gemini" event.name:="gemini_cli.api_response")) "usage" as category
+    | format if (event.name:="codex.turn_ttft") "latency" as category
+    | format if (event.name:in("codex.startup_phase", "codex.conversation_starts")) "internal" as category
+    | format if (agent:in("codex", "local-llm") event.name:="" ((scope.name:="codex_otel::events::session_telemetry" _msg:="runtime metrics reset skipped: runtime metrics snapshot reader is not enabled") or (scope.name:="codex_otel::auth_storage" _msg:="credential storage file fallback completed") or (scope.name:="codex_otel::metrics::client" _msg:="flushing OTEL metrics"))) "internal" as category
+    | format if (event.name:~"^(codex[.])?user_prompt$") "input" as category
+    | format if (event.name:~"^(codex[.])?websocket_request$" or (agent:in("codex", "local-llm") event.name:="codex.api_request" endpoint:in("/responses", "/v1/responses")) or (agent:="claude-code" event.name:="api_request") or (agent:="gemini" event.name:="gemini_cli.api_request")) "request" as category
+    | format if (event.name:~"^(codex[.])?(agent_response|assistant_response)$" or (agent:="gemini" event.name:="gemini_cli.api_response" response_text:*)) "response" as category
+    | format if (event.name:~"^(codex[.])?tool_result$") "tool" as category
+    | format if (event.name:~"^(codex[.])?tool_result$" tool_namespace:="functions" tool_name:="exec") "orchestration" as category
+    | format if (event.name:~"^(codex[.])?tool_decision$" decision:in("approved", "approved_for_session", "approved_with_amendment", "approved_mcp_policy_amendment", "approved_with_network_policy_allow", "accept")) "approval" as category
+    | format if ((event.name:~"^(codex[.])?tool_decision$" decision:in("denied", "denied_with_network_policy_deny", "reject")) or (event.name:="codex.sandbox_outcome" outcome:="denied")) "rejection" as category
+    | format "appendix" as log_group
+    | format if (category:in("input", "request", "response", "tool", "orchestration", "approval", "rejection")) "main" as log_group
+    | filter log_group:~''${log_scope:doublequote}
+  '';
   baseQuery = ''
     ${logFilter}
+    ${classify}
     | format "<tool_name>" as tool
     | format if (tool_namespace:*) "<tool_namespace>.<tool_name>" as tool
     | format "false" as is_wrapper
@@ -184,8 +199,127 @@ let
     | filter normalized_input:~"^[0-9]+$" normalized_output:~"^[0-9]+$" normalized_cache_read:~"^[0-9]+$" normalized_cache_write:~"^[0-9]+$"
     | math normalized_input + normalized_cache_read + normalized_cache_write as input_total, normalized_output + 0 as output_total
     | stats by (_time:1d offset 9h, agent) sum(input_total) as input_tokens, sum(output_total) as output_tokens
-    | sort by (_time desc, agent)
+    | sort by (_time, agent)
   '';
+
+  tokenChart = id: title: tokenField: x: {
+    inherit id title datasource;
+    type = "timeseries";
+    description = "日本時間の日別合計。選択期間の途中の日は期間内の分だけです。未受信の日は0に補完しません。";
+    gridPos = {
+      inherit x;
+      y = 32;
+      w = 12;
+      h = 12;
+    };
+    targets = [
+      {
+        refId = "A";
+        inherit datasource;
+        queryType = "instant";
+        maxLines = 1000;
+        expr = tokenQuery;
+      }
+    ];
+    transformations = [
+      {
+        id = "extractFields";
+        options = {
+          source = "labels";
+          format = "json";
+          replace = true;
+          keepTime = true;
+        };
+      }
+      {
+        id = "filterFieldsByName";
+        options.include.names = [
+          "Time"
+          "agent"
+          tokenField
+        ];
+      }
+      {
+        id = "convertFieldType";
+        options.conversions = [
+          {
+            targetField = tokenField;
+            destinationType = "number";
+          }
+        ];
+      }
+      {
+        id = "prepareTimeSeries";
+        options.format = "multi";
+      }
+    ];
+    fieldConfig = {
+      defaults = {
+        displayName = "\${__field.labels.agent}";
+        unit = "short";
+        decimals = 0;
+        min = 0;
+        custom = {
+          drawStyle = "line";
+          lineInterpolation = "linear";
+          lineWidth = 2;
+          showPoints = "always";
+          pointSize = 6;
+          fillOpacity = 0;
+          spanNulls = false;
+          # 日付が抜けている区間を線で補間しない（閾値は25時間）。
+          insertNulls = 90000000;
+          stacking.mode = "none";
+        };
+      };
+      overrides =
+        map
+          (entry: {
+            matcher = {
+              id = "byName";
+              options = entry.agent;
+            };
+            properties = [
+              {
+                id = "color";
+                value = {
+                  mode = "fixed";
+                  fixedColor = entry.color;
+                };
+              }
+            ];
+          })
+          [
+            {
+              agent = "codex";
+              color = "#2563EB";
+            }
+            {
+              agent = "claude-code";
+              color = "#D97706";
+            }
+            {
+              agent = "gemini";
+              color = "#16A34A";
+            }
+            {
+              agent = "local-llm";
+              color = "#7C3AED";
+            }
+          ];
+    };
+    options = {
+      tooltip = {
+        mode = "multi";
+        sort = "desc";
+      };
+      legend = {
+        displayMode = "table";
+        placement = "bottom";
+        calcs = [ "lastNotNull" ];
+      };
+    };
+  };
 
   textFilter = name: label: {
     inherit name label;
@@ -208,6 +342,16 @@ in
     to = "now";
   };
   templating.list = [
+    {
+      name = "log_scope";
+      label = "ログ表示";
+      type = "custom";
+      query = "主要だけ表示 : main,すべて表示 : .*";
+      current = {
+        text = "主要だけ表示";
+        value = "main";
+      };
+    }
     {
       name = "agent";
       label = "エージェント";
@@ -232,25 +376,20 @@ in
       # 本文はCodexの診断ログだけ要約に使う。Claude Codeの本文はイベント名である。
       query = ''
         ${baseQuery}
-        | format "other" as category
-        | format if (event.name:~"^(codex[.])?user_prompt$") "input" as category
-        | format if (event.name:~"^(codex[.])?(agent_response|assistant_response)$") "response" as category
-        | format if (event.name:~"^(codex[.])?(tool_decision|tool_result)$" or event.name:="codex.sandbox_outcome") "tool" as category
-        | format if (event.name:~"^(codex[.])?(api_request|api_error|api_refusal|sse_event|websocket_connect|websocket_request|websocket_event)$") "api" as category
-        | format if (event.name:="codex.turn_ttft" or (event.name:~"^(codex[.])?sse_event$" event.kind:="response.completed") or (agent:="gemini" event.name:="gemini_cli.api_response")) "usage" as category
-        | format if (event.name:in("codex.startup_phase", "codex.conversation_starts")) "internal" as category
-        | format if (agent:in("codex", "local-llm") event.name:="" ((scope.name:="codex_otel::events::session_telemetry" _msg:="runtime metrics reset skipped: runtime metrics snapshot reader is not enabled") or (scope.name:="codex_otel::auth_storage" _msg:="credential storage file fallback completed") or (scope.name:="codex_otel::metrics::client" _msg:="flushing OTEL metrics"))) "internal" as category
         | format "<success>" as result
         | format if (decision:*) "<decision>" as result
+        | format if (event.name:="codex.sandbox_outcome") "<outcome>" as result
         | unpack_json if (arguments:*) from arguments fields (cmd)
         | unpack_json if (tool_parameters:*) from tool_parameters fields (full_command)
         | format "<cmd><full_command>" as command
         | format "<response>" as summary
+        | format if (summary:="") "<response_text>" as summary
         | format if (summary:="") "<output>" as summary
         | format if (summary:="") "<prompt>" as summary
         | format if (summary:="") "<error>" as summary
+        | format if (summary:="") "<error.message>" as summary
         | format if (summary:="" agent:="codex") "<_msg>" as summary
-        ${newest "_time, agent, host, category, event.name, tool, result, duration_ms, summary, command, is_wrapper"}
+        ${newest "_time, agent, host, log_group, category, event.name, tool, result, duration_ms, summary, command, is_wrapper"}
       '';
       columns = [
         (column "Time" "時刻")
@@ -268,11 +407,23 @@ in
       overrides = [
         (colored "分類" categories)
         (colored "呼出成否・承認" results)
+        {
+          matcher = {
+            id = "byName";
+            options = "分類";
+          };
+          properties = [
+            {
+              id = "custom.width";
+              value = 220;
+            }
+          ];
+        }
       ];
     })
     {
       id = 2;
-      title = "ツールと応答の原文";
+      title = "ログの原文";
       description = "ログ行をクリックして詳細を展開します。送信時に省略された内容は復元できません。";
       type = "logs";
       inherit datasource;
@@ -292,8 +443,9 @@ in
           # _msgが元からある場合もJSON内に保持する。保存済みデータは変更しない。
           expr = ''
             ${logFilter}
-            event.name:~"(tool_result|tool_decision|agent_response|assistant_response)$"
+            ${classify}
             | sort by (_time) desc
+            | fields *
             | limit 200
             | pack_json as _msg
           '';
@@ -311,42 +463,7 @@ in
         dedupStrategy = "none";
       };
     }
-    (
-      (table {
-        id = 3;
-        title = "日別トークン使用量（日本時間）";
-        y = 32;
-        h = 12;
-        query = tokenQuery;
-        maxLines = 1000;
-        numericFields = [
-          "input_tokens"
-          "output_tokens"
-        ];
-        columns = [
-          (column "Time" "日付")
-          (column "agent" "エージェント")
-          (column "input_tokens" "入力トークン")
-          (column "output_tokens" "出力トークン")
-        ];
-        overrides = [
-          {
-            matcher = {
-              id = "byName";
-              options = "日付";
-            };
-            properties = [
-              {
-                id = "unit";
-                value = "time:YYYY-MM-DD";
-              }
-            ];
-          }
-        ];
-      })
-      // {
-        description = "選択期間内の完了イベントを日本時間の日付で集計します。入力はキャッシュを含み、出力は各CLIの報告値です。未受信の日・送信元は表示しません。";
-      }
-    )
+    (tokenChart 3 "日別入力トークン（日本時間）" "input_tokens" 0)
+    (tokenChart 4 "日別出力トークン（日本時間）" "output_tokens" 12)
   ];
 }

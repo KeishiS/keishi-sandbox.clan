@@ -81,10 +81,11 @@ def endpoint(agent, host="test-host"):
     })
 
 
-def expression(panel, agent=".*", host=".*", session=".*"):
+def expression(panel, agent=".*", host=".*", session=".*", scope=".*"):
     return (panel["targets"][0]["expr"].replace("$agent", agent)
             .replace("${host:doublequote}", json.dumps(host))
-            .replace("${session:doublequote}", json.dumps(session)))
+            .replace("${session:doublequote}", json.dumps(session))
+            .replace("${log_scope:doublequote}", json.dumps(scope)))
 
 
 for attempt in range(60):
@@ -145,8 +146,16 @@ classification_cases = [
     ({"event.name": "codex.api_request", "event_name": "event model-provider/src/models_endpoint.rs:427"}, None, "api"),
     ({"event.name": "codex.sse_event", "event.kind": "response.completed", "event_kind": "different"}, None, "usage"),
     ({"event.name": "codex.sse_event", "event.kind": "response.output_text.delta", "event_kind": "response.completed"}, None, "api"),
-    ({"event.name": "codex.turn_ttft"}, None, "usage"),
-    ({"event.name": "codex.sandbox_outcome", "outcome": "denied"}, None, "tool"),
+    ({"event.name": "codex.turn_ttft"}, None, "latency"),
+    ({"event.name": "codex.sandbox_outcome", "outcome": "denied"}, None, "rejection"),
+    ({"event.name": "codex.sandbox_outcome", "outcome": "unknown"}, None, "other"),
+    ({"event.name": "codex.tool_decision", "tool_namespace": "functions", "tool_name": "exec", "decision": "denied"}, None, "rejection"),
+    ({"event.name": "codex.websocket_request"}, None, "request"),
+    ({"event.name": "codex.websocket_connect"}, None, "api"),
+    ({"event.name": "codex.api_request", "endpoint": "/responses"}, None, "request"),
+    ({"event.name": "codex.api_request", "endpoint": "/models"}, None, "api"),
+    ({"event.name": "api_refusal"}, None, "api"),
+    ({"event.name": "codex.future_event", "tool_namespace": "functions", "tool_name": "exec"}, None, "other"),
     ({"event.name": "codex.startup_phase", "startup.phase": "startup_prewarm_total"}, None, "internal"),
     ({"event.name": "codex.conversation_starts"}, None, "internal"),
     ({"scope.name": "codex_otel::auth_storage", "event_name": "event otel/src/auth_storage.rs:101"},
@@ -162,6 +171,16 @@ classification_cases = [
     ({"event.name": "codex.future_event", "scope.name": "codex_otel::auth_storage"},
      "credential storage file fallback completed", "other"),
 ]
+classification_cases.extend(
+    ({"event.name": "codex.tool_decision", "decision": decision}, None, category)
+    for decision, category in [
+        ("approved", "approval"), ("approved_for_session", "approval"),
+        ("approved_with_amendment", "approval"), ("approved_mcp_policy_amendment", "approval"),
+        ("approved_with_network_policy_allow", "approval"), ("accept", "approval"),
+        ("denied_with_network_policy_deny", "rejection"), ("reject", "rejection"),
+        ("abort", "other"), ("timed_out", "other"), ("unknown", "other"),
+    ]
+)
 if "--verify-existing" not in sys.argv:
     events = [({**attributes, "case_id": str(index)}, body)
               for index, (attributes, body, _) in enumerate(classification_cases)]
@@ -202,6 +221,12 @@ token_events["codex"].extend([
 token_events["claude-code"].append(({"event.name": "api_error", "input_tokens": 9999, "output_tokens": 9999}, None))
 token_events["gemini"].append(({"event.name": "gen_ai.client.inference.operation.details",
                                "gen_ai.usage.input_tokens": 9999, "gen_ai.usage.output_tokens": 9999}, None))
+token_events["gemini"][0][0]["response_text"] = "gemini response fixture"
+token_events["gemini"].append(({"event.name": "gemini_cli.api_request", "input_token_count": 9999,
+                               "output_token_count": 9999}, None))
+# An old main event must survive even when more than 200 newer supplemental events exist.
+token_events["local-llm"].append(({"_test_timestamp_ns": int(midnight.timestamp() - 4) * 1_000_000_000,
+                                  "event.name": "codex.user_prompt", "prompt": "old main fixture"}, None))
 if "--verify-existing" not in sys.argv:
     for agent, events in token_events.items():
         status, body = request(9428, endpoint(agent, "token-host"), protobuf(events), INGEST, "application/x-protobuf")
@@ -221,7 +246,7 @@ assert len(grafana("/api/search?query=Agent%20activity")) == 1
 datasource = grafana("/api/datasources/uid/victorialogs")
 assert datasource["readOnly"] and datasource["secureJsonFields"]["basicAuthPassword"]
 assert grafana("/api/datasources/uid/victorialogs/health")["status"] == "OK"
-activity, detail, tokens = dashboard["panels"]
+activity, detail, tokens, output_tokens = dashboard["panels"]
 rows = query(expression(activity, host="^test-host$"))
 assert len(rows) == 11, rows
 shell = next(row for row in rows if row.get("command") == "printf fixture")
@@ -232,17 +257,27 @@ assert next(row for row in rows if row.get("summary", "").startswith("runtime me
 assert next(row for row in rows if row.get("event.name") == "codex.sse_event")["category"] == "usage"
 assert next(row for row in rows if row.get("event.name") == "codex.unrecognized_event")["category"] == "other"
 assert shell["category"] == "tool"
+assert next(row for row in rows if row.get("tool") == "functions.exec")["category"] == "orchestration"
+assert next(row for row in rows if row.get("event.name") == "codex.tool_decision")["category"] == "approval"
 assert next(row for row in rows if row.get("event.name") == "codex.user_prompt")["category"] == "input"
 assert next(row for row in rows if row.get("event.name") == "codex.agent_response")["category"] == "response"
 assert next(row for row in rows if row.get("command") == "printf claude")["tool"] == "Bash"
+major = query(expression(activity, host="^test-host$", scope="main"))
+assert len(major) == 8 and all(row["log_group"] == "main" for row in major), major
+assert {row["category"] for row in rows if row["log_group"] == "appendix"} == {"usage", "internal", "other"}
 assert len(query(expression(activity, agent="claude-code", host="^test-host$"))) == 2
 assert len(query(expression(activity, host="nonexistent"))) == 0
 assert len(query(expression(activity, session="^codex-session$"))) == 7
 for index, (_, _, expected) in enumerate(classification_cases):
     classified = query(f'case_id:="{index}" ' + expression(activity, host="^classification-host$"))
     assert len(classified) == 1 and classified[0]["category"] == expected, (index, expected, classified)
+    expected_group = "main" if expected in {"input", "request", "response", "tool", "orchestration", "approval", "rejection"} else "appendix"
+    assert classified[0]["log_group"] == expected_group, classified
+    if classification_cases[index][0].get("event.name") == "codex.sandbox_outcome" and expected == "rejection":
+        assert classified[0]["result"] == "denied", classified
 details = query(expression(detail, host="^test-host$"))
-assert len(details) == 6, details
+assert len(details) == 11, details
+assert len(query(expression(detail, host="^test-host$", scope="main"))) == 8
 shell_detail = next(row for row in details if row.get("call_id") == "shell-call" and "output" in row)
 assert shell_detail["conversation.id"] == "codex-session" and shell_detail["output_truncated"] == "true"
 assert any(row.get("tool_use_id") == "claude-call" for row in details)
@@ -266,18 +301,26 @@ for row in daily:
     assert (day.hour, day.minute, day.second) == (0, 0, 0), row
     actual[(str(day.date()), row["agent"])] = (int(row["input_tokens"]), int(row["output_tokens"]))
 assert actual == expected, (actual, expected)
+assert daily == query(expression(output_tokens, host="^token-host$"))
+assert [row["_time"] for row in daily] == sorted(row["_time"] for row in daily)
 assert len(query(expression(tokens, agent="local-llm", host="^token-host$"))) == 2
 assert query(expression(tokens, host="^no-telemetry$")) == []
+assert daily == query(expression(tokens, host="^token-host$", scope="main")), "Log visibility must not change usage totals"
+token_major = query(expression(activity, host="^token-host$", scope="main"))
+assert len(token_major) == 5, token_major
+assert any(row.get("summary") == "old main fixture" and row["category"] == "input" for row in token_major)
+assert all(row["category"] == "request" for row in token_major if row["agent"] == "claude-code"), token_major
+assert any(row.get("summary") == "gemini response fixture" and row["category"] == "response" for row in token_major)
 
 # Query through the signed datasource plugin, not just directly against VictoriaLogs.
 for panel in dashboard["panels"]:
-    target = {**panel["targets"][0], "expr": expression(panel, host="^token-host$" if panel["id"] == 3 else "^test-host$")}
+    target = {**panel["targets"][0], "expr": expression(panel, host="^token-host$" if panel["id"] in (3, 4) else "^test-host$")}
     result = grafana("/api/ds/query", json.dumps({
         "queries": [target], "from": str(int((time.time() - 2 * 86400) * 1000)),
         "to": str(int((time.time() + 10) * 1000)),
     }).encode())["results"]["A"]
     assert not result.get("error"), result
     assert result.get("frames"), result
-    assert ("local-llm" if panel["id"] == 3 else "fixture response") in json.dumps(result), result
+    assert ("local-llm" if panel["id"] in (3, 4) else "fixture response") in json.dumps(result), result
 
 print("PASS: authentication, OTLP, queries, identifiers, truncation, filters, provisioning, datasource")
