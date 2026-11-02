@@ -33,3 +33,8 @@ git diff --check
 description = "Build one machine without deploying: makers build <machine>"
 command = "nix"
 args = ["build", ".#nixosConfigurations.${CARGO_MAKE_TASK_ARGS}.config.system.build.toplevel", "--no-link"]
+
+[tasks.check-observability]
+description = "Test telemetry ingestion, Grafana provisioning, and firewall isolation in disposable VMs."
+command = "nix"
+args = ["build", ".#checks.x86_64-linux.observability", "--no-link", "-L"]

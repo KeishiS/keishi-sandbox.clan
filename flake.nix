@@ -34,6 +34,10 @@
 
       formatter.${system} = pkgs.nixfmt-tree;
 
+      checks.${system}.observability = import ./machines/nixos-keishis-calc-serv/observability/test.nix {
+        inherit pkgs;
+      };
+
       devShells.${system}.default = pkgs.mkShell {
         packages = [
           clan-core.packages.${system}.clan-cli

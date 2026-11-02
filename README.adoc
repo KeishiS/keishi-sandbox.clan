@@ -96,6 +96,180 @@ Vaultwarden本体の設定は `machines/nixos-keishis-lenovo/vaultwarden`、
 HTTPSの中継設定は同じ端末の `caddy` に置きます。
 証明書はDynuのDNS認証を使ってZeroSSLから取得します。
 
+== calc-servのエージェントログ
+
+calc-servでVictoriaLogsとGrafanaを動かし、各端末のCodex CLI・Claude Codeが送る
+OTLP/HTTPログを90日間保存します。設定とダッシュボードは
+`machines/nixos-keishis-calc-serv/observability/` で管理します。
+VictoriaLogsはログの保存と検索、Grafanaは検索結果の表示を担当します。
+
+* 送信先：`http://<Tailscale IPv4>:9428/insert/opentelemetry/v1/logs`
+* 閲覧先：`http://<Tailscale IPv4>:3000`
+* 保存先：`/var/lib/victorialogs`、`/var/lib/grafana`
+
+両サービスは全アドレスで待ち受け、NixOSのファイアウォールは `tailscale0` にだけ
+3000・9428番ポートを開けます。LAN側のアドレスへは公開しません。
+到達範囲はファイアウォールに依存するため、無効化したり、別のインターフェースで
+これらのポートを許可したりしないでください。HTTPの通信はTailscale経由で行います。
+ホストのログ収集、通知、バックアップ、CPU・メモリの固定上限は設定しません。
+90日保存はディスク使用量の上限ではありません。
+
+=== 秘密情報と初回適用
+
+次の3つを独立したClan generatorで管理します。送信パスワードの更新によって
+Grafanaの暗号鍵が変わらないよう、生成単位を分けています。
+
+[cols="1,2",options="header"]
+|===
+|Generator |用途
+|`observability-ingest-password` |VictoriaLogsのBasic認証。ユーザー名は `ingest`
+|`observability-admin-password` |Grafanaの初期管理者 `admin` のパスワード
+|`observability-secret-key` |Grafanaの保存済み資格情報に使う永続暗号鍵
+|===
+
+それぞれ `secret` ファイルにランダムな値を生成します。手入力は不要です。
+Clanが暗号化して保存し、実機ではGrafanaが読める所有者・モード0400で配置します。
+VictoriaLogsにはsystemdのcredential機能で渡します。平文をGitやNix設定へ書きません。
+
+ユーザーが秘密情報を管理できる環境で、次を実行します。
+
+[source,sh]
+----
+nix develop
+clan vars generate nixos-keishis-calc-serv --generator observability-ingest-password
+clan vars generate nixos-keishis-calc-serv --generator observability-admin-password
+clan vars generate nixos-keishis-calc-serv --generator observability-secret-key
+makers fmt
+makers check
+makers check-observability
+makers build nixos-keishis-calc-serv
+clan machines update nixos-keishis-calc-serv
+----
+
+適用後に `systemctl status victorialogs grafana` を確認し、閲覧先へ `admin` でログインします。
+パスワードはClanのvars管理機能から `observability-admin-password/secret` を確認します。
+データソースと `Agent activity` ダッシュボードは自動登録されるため、手動インポートは不要です。
+定義の変更を `clan machines update` で適用すると、NixOSが新しい設定でGrafanaを再起動し、
+同じUIDのダッシュボードを更新します。画面上の編集は無効にしています。
+
+`admin_password` は初回作成用です。既存の管理者パスワードはGrafana側で変更します。
+このgeneratorを再生成して再起動しても、既存の管理者パスワードは変わりません。
+`observability-secret-key` は維持してください。通常のパスワード更新として再生成すると、
+保存済み資格情報の復号に支障が生じます。
+
+送信用パスワードを更新するときだけ、`observability-ingest-password` を
+`--regenerate` 付きで生成し、実機へ適用して全送信端末にも新しい値を配布します。
+この構成には端末別トークンや取り込み専用の権限はありません。
+送信用パスワードを持ち、9428番ポートに到達できる端末は、ログの検索もできます。
+`agent`・`host` は送信側が付けるラベルであり、認証された端末IDではありません。
+
+=== 送信端末の設定
+
+送信用パスワードは、各端末の `~/.config/agent-telemetry/ingest-password` など、
+本人だけが読めるリポジトリ外のファイルに保管します。Grafanaの管理者パスワードと
+暗号鍵を配布する必要はありません。シェルの起動設定で次を読み込みます。
+
+[source,sh]
+----
+export OTEL_EXPORTER_OTLP_LOGS_HEADERS="Authorization=Basic $(printf 'ingest:%s' "$(cat "$HOME/.config/agent-telemetry/ingest-password")" | base64 | tr -d '\n')"
+----
+
+以下の `<Tailscale IPv4>` と `<端末名>` は実際の値に置き換えます。
+端末名は英数字・ハイフンなどURLでそのまま使用できる名前にしてください。
+`agent` と `host` をログの保存単位に使い、会話IDは通常の検索項目として保持します。
+
+Codexの `~/.codex/config.toml` の既存の `[otel]` を更新します。
+旧OpenObserveのexporter設定と二重に定義しないでください。
+
+[source,toml]
+----
+[otel]
+environment = "calc-serv"
+log_user_prompt = false
+log_agent_responses = true
+exporter = { otlp-http = { endpoint = "http://<Tailscale IPv4>:9428/insert/opentelemetry/v1/logs?_stream_fields=agent,host&extra_fields=agent=codex,host=<端末名>", protocol = "binary" } }
+----
+
+Codex 0.166.0ではOTelヘッダー内の環境変数参照は展開されないため、上の環境変数で
+認証情報を渡します。共有サーバーを使う場合は、作業を終えてから同じ環境変数の下で
+`codex app-server daemon restart` を実行します。画面だけの再起動では、起動済みの
+共有サーバーに新しい環境変数が渡りません。`--no-daemon` を毎回付ける必要はありません。
+
+Claude Codeの `~/.claude/settings.json` では、既存の `env` に次を統合します。
+今回の構成では、ユーザー入力の本文を伏せ、ツール引数と応答の追加収集を有効にします。
+
+[source,json]
+----
+{
+  "env": {
+    "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+    "OTEL_LOGS_EXPORTER": "otlp",
+    "OTEL_METRICS_EXPORTER": "none",
+    "OTEL_TRACES_EXPORTER": "none",
+    "OTEL_EXPORTER_OTLP_LOGS_PROTOCOL": "http/protobuf",
+    "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT": "http://<Tailscale IPv4>:9428/insert/opentelemetry/v1/logs?_stream_fields=agent,host&extra_fields=agent=claude-code,host=<端末名>",
+    "OTEL_LOG_USER_PROMPTS": "0",
+    "OTEL_LOG_TOOL_DETAILS": "1",
+    "OTEL_LOG_ASSISTANT_RESPONSES": "1"
+  }
+}
+----
+
+認証情報を渡した環境からCLIを再起動してください。この構成が受け取るのはログです。
+Claude Codeのツール引数・成否・応答は確認できますが、Bashの標準出力や読み取った
+ファイルの本文がCodexと同じ形式で揃うわけではありません。Claude Codeの
+`tool.output` は別のトレース機能であり、この構成では収集しません。
+どちらのCLIでも、プロンプトを伏せてもコマンド・ツール結果・応答には内容が残ります。
+
+仕様の参照先は
+https://docs.victoriametrics.com/victorialogs/data-ingestion/opentelemetry/[VictoriaLogsのOTLP取り込み]、
+https://code.claude.com/docs/en/monitoring-usage[Claude Codeの監視設定]です。
+各CLIから短い操作を送り、`Agent activity` で実際の到着と収集範囲を確認してください。
+
+=== ダッシュボードの表示と検索
+
+`dashboard.nix` からJSONを生成し、Grafanaのファイルprovisioningで読み込みます。
+独自の同期スクリプト、VRL、取り込み時のPipelineは使いません。
+元のログを保存し、表示時にLogsQLで分類・要約・コマンドを計算します。
+ルールの修正はVictoriaLogsに保存済みのログにも反映されます。
+
+「実行履歴」と「ツールと応答の原文」の2つの表を縦に並べています。
+エージェントを選び、端末と会話IDの欄で絞り込みます。後者2つは正規表現で、
+`.*` が全件、`^端末名$` や `^会話ID$` が完全一致です。
+検索期間は右上で指定し、各表にはその期間の最新200件を表示します。
+
+分類はユーザー入力・応答・ツール実行と承認・API通信・使用量と性能・内部診断の6種類です。
+分類と呼出成否を色分けし、本文だけの診断ログにも分類を付けます。
+コマンドや長い出力はセルの詳細表示で確認します。
+
+* 会話の対応：Codexの `conversation.id`、Claude Codeの `session.id`
+* 呼び出しの対応：Codexの `call_id`、Claude Codeの `tool_use_id`
+* 応答の対応：`turn_id`、`request_id`
+* 内容の省略：`output_truncated`、`response_truncated`
+
+`呼出成否・承認` はツールやAPI呼び出しの結果です。シェルの終了コードとは別なので、
+コマンドが成功したかは出力内の終了コードも確認してください。
+`外側のexec` がtrueの行は、複数のツールを呼ぶ外側の処理です。
+内側の `exec_command` やMCPツールと併せて件数を数えると、同じ操作を重複して数えることがあります。
+省略フラグがtrueなら、送信元で内容が切られており、セルを開いても全文は復元できません。
+フラグがない場合も、ツールやCLI固有の制限により全文が送られているとは限りません。
+
+=== OpenObserveからの切り替えと検証
+
+この構成の適用で `openobserve.service` と `openobserve-sync.service` を廃止し、
+5080番ポートを閉じます。送信先は自動で変わらないため、全端末のCLI設定を更新します。
+OpenObserveに保存済みのログはVictoriaLogsへ自動移行しません。
+旧データと旧資格情報は自動削除しません。保存期間が必要なら保持し、新構成を確認してから
+ユーザーが別途整理してください。戻す場合は旧設定・旧資格情報・旧データを使い、
+端末側の送信先も旧URLへ戻す必要があります。
+
+定義を変更した場合は、通常の検査に加えて `makers check-observability` を実行します。
+NixOSの使い捨てVMで、実際のサービス定義を使って起動、認証、OTLP/protobuf取り込み、
+分類・会話ID・省略フラグ・絞り込み、Grafana経由の検索、再起動後の保持を検証します。
+VMの別ネットワークを `tailscale0` という名前にして到達許可とLAN側の遮断を調べます。
+これはTailscaleの接続やACL自体の試験ではありません。実機への適用後は、
+実際のTailscale経由で到達し、LAN側では接続できないことを別途確認してください。
+
 == n100
 
 n100は外部公開用の端末です。Caddyで `sandi05.com` に接続確認用の静的HTMLだけを配信し、
