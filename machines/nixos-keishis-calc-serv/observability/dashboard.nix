@@ -1,3 +1,4 @@
+{ lib }:
 let
   datasource = {
     type = "victoriametrics-logs-datasource";
@@ -6,6 +7,58 @@ let
 
   column = field: label: { inherit field label; };
   mark = text: color: { inherit text color; };
+
+  # 固定順序・JSONエスケープで照合キーを作る。UI用の分類や項目順序には依存させない。
+  fingerprint = ''
+    | format '[<q:_stream_id>,<q:_time>,<q:event.name>,<q:event.kind>,<q:event_name>,<q:conversation.id>,<q:session.id>,<q:call_id>,<q:tool_use_id>,<q:item.id>,<q:request_id>,<q:tool_namespace>,<q:tool_name>,<q:arguments>,<q:tool_parameters>,<q:tool_input>,<q:output>,<q:response>,<q:response_text>,<q:prompt>,<q:decision>,<q:outcome>,<q:success>,<q:endpoint>,<q:error>,<q:error.message>,<q:input_token_count>,<q:output_token_count>,<q:input_tokens>,<q:output_tokens>,<q:cached_token_count>,<q:cache_read_tokens>,<q:cache_creation_tokens>,<q:duration_ms>,<q:startup.phase>,<q:scope.name>,<q:_msg>]' as __log_identity
+    | hash(__log_identity) as __log_hash
+    | format 'v1-<__log_hash>' as log_id
+    | delete __log_identity, __log_hash
+  '';
+  exploreQuery = ''
+    _stream_id:__LOG_STREAM__ _time:[__LOG_TIME__, __LOG_TIME__]
+    ${fingerprint}
+    | filter log_id:="__LOG_ID__"
+    | sort by (_time)
+    | fields *
+    | limit 200
+    | pack_json as _msg
+  '';
+  exploreUrl =
+    "/explore?schemaVersion=1&orgId=\${__org.id}&panes="
+    + (builtins.replaceStrings
+      [ "__LOG_STREAM__" "__LOG_TIME__" "__LOG_ID__" "__RANGE_FROM__" "__RANGE_TO__" ]
+      [
+        "\${__data.fields.log_stream_id:percentencode}"
+        "\${__data.fields.log_time:percentencode}"
+        "\${__data.fields.log_id:percentencode}"
+        "\${__from}"
+        "\${__to}"
+      ]
+      (
+        lib.escapeURL (
+          builtins.toJSON {
+            detail = {
+              datasource = datasource.uid;
+              queries = [
+                {
+                  refId = "A";
+                  inherit datasource;
+                  queryType = "instant";
+                  editorMode = "code";
+                  maxLines = 200;
+                  expr = exploreQuery;
+                }
+              ];
+              range = {
+                from = "__RANGE_FROM__";
+                to = "__RANGE_TO__";
+              };
+            };
+          }
+        )
+      )
+    );
 
   # columnsの順に表示する、Grafanaの表パネルを作る。
   table =
@@ -127,6 +180,10 @@ let
     | sort by (_time) desc
     | fields *
     | limit 200
+    ${fingerprint}
+    | format "<_time>" as log_time
+    | format "<_stream_id>" as log_stream_id
+    | format "詳細" as detail_link
     | fields ${fields}'';
 
   # OTLPの属性名を保持する。OpenObserve側で変換されたアンダースコア名は使わない。
@@ -367,10 +424,11 @@ in
         | format if (summary:="") "<error>" as summary
         | format if (summary:="") "<error.message>" as summary
         | format if (summary:="" agent:="codex") "<_msg>" as summary
-        ${newest "_time, agent, host, log_group, category, event.name, tool, duration_ms, summary, command, is_wrapper"}
+        ${newest "_time, agent, host, log_group, category, event.name, tool, duration_ms, summary, command, is_wrapper, detail_link, log_time, log_stream_id, log_id"}
       '';
       columns = [
         (column "Time" "時刻")
+        (column "detail_link" "詳細")
         (column "agent" "エージェント")
         (column "host" "端末")
         (column "category" "分類")
@@ -383,6 +441,49 @@ in
       ];
       overrides = [
         (colored "分類" categories)
+        {
+          matcher = {
+            id = "byName";
+            options = "詳細";
+          };
+          properties = [
+            {
+              id = "links";
+              value = [
+                {
+                  title = "詳細";
+                  url = exploreUrl;
+                  targetBlank = true;
+                }
+              ];
+            }
+            {
+              id = "custom.cellOptions";
+              value.type = "data-links";
+            }
+            {
+              id = "custom.inspect";
+              value = false;
+            }
+            {
+              id = "custom.width";
+              value = 70;
+            }
+          ];
+        }
+        {
+          matcher = {
+            id = "byRegexp";
+            options = "^(log_time|log_stream_id|log_id)$";
+          };
+          # データリンクが参照できるよう、変換で削除せず表示だけ隠す。
+          properties = [
+            {
+              id = "custom.hideFrom.viz";
+              value = true;
+            }
+          ];
+        }
         {
           matcher = {
             id = "byName";
@@ -423,6 +524,7 @@ in
             | sort by (_time) desc
             | fields *
             | limit 200
+            ${fingerprint}
             | pack_json as _msg
           '';
         }

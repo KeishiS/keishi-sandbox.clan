@@ -29,7 +29,9 @@ let
   dashboards = pkgs.linkFarm "grafana-dashboards" [
     {
       name = "agent-activity.json";
-      path = pkgs.writeText "agent-activity.json" (builtins.toJSON (import ./dashboard.nix));
+      path = pkgs.writeText "agent-activity.json" (
+        builtins.toJSON (import ./dashboard.nix { inherit lib; })
+      );
     }
   ];
 in

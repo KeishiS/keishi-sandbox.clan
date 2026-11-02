@@ -233,9 +233,24 @@ if "--verify-existing" not in sys.argv:
         assert status == 200, (status, body)
     assert request(9428, "/internal/force_flush", b"", INGEST)[0] == 200
 
+link_stamp = int(midnight.timestamp() + 2) * 1_000_000_000
+link_base = {"event.name": "codex.tool_result", "call_id": "link-call", "tool_namespace": "functions",
+             "tool_name": "exec_command", "arguments": 'quotes " & # + / \\ and newline\n',
+             "_test_timestamp_ns": link_stamp}
+link_events = [
+    ({**link_base, "output": "unique-link-fixture"}, None),
+    ({**link_base, "output": "unique-link-fixture", "_test_timestamp_ns": link_stamp + 1}, None),
+    ({**link_base, "output": "duplicate-link-fixture"}, None),
+    ({**link_base, "output": "duplicate-link-fixture"}, None),
+]
+if "--verify-existing" not in sys.argv:
+    status, body = request(9428, endpoint("codex", "link-host"), protobuf(link_events), INGEST, "application/x-protobuf")
+    assert status == 200, (status, body)
+    assert request(9428, "/internal/force_flush", b"", INGEST)[0] == 200
+
 raw = query("*")
-assert len(raw) == 11 + len(classification_cases) + sum(map(len, token_events.values())), len(raw)
-assert {row["host"] for row in raw} == {"test-host", "classification-host", "token-host"}
+assert len(raw) == 11 + len(classification_cases) + sum(map(len, token_events.values())) + len(link_events), len(raw)
+assert {row["host"] for row in raw} == {"test-host", "classification-host", "token-host", "link-host"}
 assert any(row.get("conversation.id") == "codex-session" for row in raw)
 assert all("category" not in row for row in raw), "Display enrichment must not change stored records"
 
@@ -290,6 +305,29 @@ for row in details:
     original = next(item for item in raw if item["_time"] == row["_time"])
     packed = json.loads(row["_msg"])
     assert all(packed.get(key) == value for key, value in original.items()), (original, packed)
+    matching = next(item for item in rows if item["_time"] == row["_time"])
+    assert row["log_id"] == matching["log_id"], (row, matching)
+
+# Validate the exact provisioned data link, including nanoseconds and URL/JSON escaping.
+detail_override = next(o for o in activity["fieldConfig"]["overrides"] if o["matcher"].get("options") == "詳細")
+link_template = next(p["value"][0]["url"] for p in detail_override["properties"] if p["id"] == "links")
+link_rows = query(expression(activity, host="^link-host$"))
+assert len(link_rows) == 4 and len({row["log_id"] for row in link_rows}) == 3, link_rows
+for row in link_rows:
+    assert row["log_id"].startswith("v1-")
+    url = link_template
+    for name in ["log_id", "log_time", "log_stream_id"]:
+        url = url.replace("${__data.fields." + name + ":percentencode}", urllib.parse.quote(row[name], safe=""))
+    url = url.replace("${__org.id}", "1").replace("${__from}", "0").replace("${__to}", str(int(time.time() * 1000)))
+    assert "${" not in url, url
+    panes = json.loads(urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["panes"][0])
+    linked = query(panes["detail"]["queries"][0]["expr"])
+    expected_count = 2 if row["summary"] == "duplicate-link-fixture" else 1
+    assert len(linked) == expected_count, (row, linked)
+    assert all(item["log_id"] == row["log_id"] and item["_time"] == row["log_time"] for item in linked)
+    assert all(json.loads(item["_msg"])["output"] == row["summary"] for item in linked)
+    # Querying again with a different field order must produce the same identifier.
+    assert query(panes["detail"]["queries"][0]["expr"] + " | fields log_id")[0]["log_id"] == row["log_id"]
 
 daily = query(expression(tokens, host="^token-host$"))
 expected = {}

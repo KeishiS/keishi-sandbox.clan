@@ -1,7 +1,9 @@
 """Render the provisioned dashboard with the synthetic VM records."""
 
 import base64
+import json
 import shutil
+import urllib.parse
 from playwright.sync_api import sync_playwright
 
 
@@ -83,6 +85,23 @@ with sync_playwright() as p:
             chart.get_by_text(agent, exact=True).first.wait_for()
     page.get_by_text("日別入力トークン（日本時間）", exact=True).evaluate("el => el.scrollIntoView({block: 'start'})")
     page.screenshot(path="/tmp/daily-tokens.png", full_page=True)
+
+    page.goto(url + "?var-host=%5Elink-host%24&from=now-2d&to=now", wait_until="domcontentloaded")
+    target_row = page.get_by_role("row").filter(has_text="unique-link-fixture").first
+    link = target_row.get_by_role("link", name="詳細", exact=True)
+    link.wait_for()
+    href = link.get_attribute("href")
+    assert href and "${" not in href, href
+    panes = json.loads(urllib.parse.parse_qs(urllib.parse.urlparse(href).query)["panes"][0])
+    assert panes["detail"]["datasource"] == "victorialogs"
+    with page.expect_popup() as popup_info:
+        link.click()
+    explore = popup_info.value
+    explore.wait_for_load_state("domcontentloaded")
+    explore.get_by_text("unique-link-fixture", exact=False).first.wait_for()
+    assert explore.get_by_text("duplicate-link-fixture", exact=False).count() == 0
+    explore.screenshot(path="/tmp/explore-detail.png", full_page=True)
+    explore.close()
     browser.close()
 
 print("PASS: dashboard rendering, colored categories, log row details, agent/host/session filters")
