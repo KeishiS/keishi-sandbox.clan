@@ -17,6 +17,8 @@ let
       query,
       columns,
       overrides ? [ ],
+      maxLines ? 200,
+      numericFields ? [ ],
     }:
     let
       indexed =
@@ -48,7 +50,7 @@ let
           inherit datasource;
           expr = query;
           queryType = "instant";
-          maxLines = 200;
+          inherit maxLines;
         }
       ];
       transformations = [
@@ -61,6 +63,22 @@ let
             keepTime = true;
           };
         }
+      ]
+      ++ (
+        if numericFields == [ ] then
+          [ ]
+        else
+          [
+            {
+              id = "convertFieldType";
+              options.conversions = map (targetField: {
+                inherit targetField;
+                destinationType = "number";
+              }) numericFields;
+            }
+          ]
+      )
+      ++ [
         {
           id = "organize";
           options = {
@@ -75,14 +93,6 @@ let
         inherit overrides;
       };
     };
-
-  regex = pattern: text: color: {
-    type = "regex";
-    options = {
-      inherit pattern;
-      result = mark text color;
-    };
-  };
 
   # 値に応じてセルを色分けする。対応表にない空欄は無色にする。
   colored = label: mappings: {
@@ -109,16 +119,20 @@ let
     ];
   };
 
-  # Codexは codex.tool_result、Claude Codeは tool_result の形式。
+  # 分類はクエリで確定し、ここでは表示名と色だけを対応付ける。
   categories = [
-    (regex "^(codex\\.)?user_prompt$" "ユーザー入力" "#2563EB")
-    (regex "^(codex\\.)?(agent_response|assistant_response)$" "エージェント応答" "#16A34A")
-    (regex "^(codex\\.)?(tool_decision|tool_result)$" "ツール実行・承認" "#7C3AED")
-    (regex "^usage$" "使用量・性能" "#D97706")
-    (regex "^(codex\\.)?(api_request|api_error|api_refusal|sse_event|websocket_[a-z_]+)$" "API通信"
-      "#0891B2"
-    )
-    (regex ".*" "内部診断" "#6B7280")
+    {
+      type = "value";
+      options = {
+        input = mark "ユーザー入力" "#2563EB";
+        response = mark "エージェント応答" "#16A34A";
+        tool = mark "ツール実行・承認" "#7C3AED";
+        api = mark "API通信" "#0891B2";
+        usage = mark "使用量・性能" "#D97706";
+        internal = mark "内部診断" "#6B7280";
+        other = mark "その他" "#64748B";
+      };
+    }
   ];
 
   results = [
@@ -147,12 +161,30 @@ let
   '';
   baseQuery = ''
     ${logFilter}
-    | format "<conversation.id><session.id>" as session
-    | format "<call_id><tool_use_id>" as invocation
     | format "<tool_name>" as tool
     | format if (tool_namespace:*) "<tool_namespace>.<tool_name>" as tool
     | format "false" as is_wrapper
     | format if (tool_namespace:="functions" tool_name:="exec") "true" as is_wrapper
+  '';
+
+  # 完了イベントだけを数える。入力のキャッシュ分はClaude Codeだけ別項目になっている。
+  tokenQuery = ''
+    ${logFilter}
+    ((agent:in("codex", "local-llm") event.name:="codex.sse_event" event.kind:="response.completed")
+      or (agent:="claude-code" event.name:="api_request")
+      or (agent:="gemini" event.name:="gemini_cli.api_response"))
+    | format "<input_token_count>" as normalized_input
+    | format "<output_token_count>" as normalized_output
+    | format "0" as normalized_cache_read
+    | format "0" as normalized_cache_write
+    | format if (agent:="claude-code") "<input_tokens>" as normalized_input
+    | format if (agent:="claude-code") "<output_tokens>" as normalized_output
+    | format if (agent:="claude-code" cache_read_tokens:*) "<cache_read_tokens>" as normalized_cache_read
+    | format if (agent:="claude-code" cache_creation_tokens:*) "<cache_creation_tokens>" as normalized_cache_write
+    | filter normalized_input:~"^[0-9]+$" normalized_output:~"^[0-9]+$" normalized_cache_read:~"^[0-9]+$" normalized_cache_write:~"^[0-9]+$"
+    | math normalized_input + normalized_cache_read + normalized_cache_write as input_total, normalized_output + 0 as output_total
+    | stats by (_time:1d offset 9h, agent) sum(input_total) as input_tokens, sum(output_total) as output_tokens
+    | sort by (_time desc, agent)
   '';
 
   textFilter = name: label: {
@@ -170,6 +202,7 @@ in
   title = "Agent activity";
   schemaVersion = 41;
   editable = false;
+  timezone = "Asia/Tokyo";
   time = {
     from = "now-24h";
     to = "now";
@@ -179,7 +212,7 @@ in
       name = "agent";
       label = "エージェント";
       type = "custom";
-      query = "codex,claude-code";
+      query = "codex,claude-code,gemini,local-llm";
       includeAll = true;
       allValue = ".*";
       current = {
@@ -199,9 +232,14 @@ in
       # 本文はCodexの診断ログだけ要約に使う。Claude Codeの本文はイベント名である。
       query = ''
         ${baseQuery}
-        | format "<event.name>" as category
-        | format if (category:="") "internal" as category
-        | format if (event.name:="codex.turn_ttft" or event_kind:="response.completed") "usage" as category
+        | format "other" as category
+        | format if (event.name:~"^(codex[.])?user_prompt$") "input" as category
+        | format if (event.name:~"^(codex[.])?(agent_response|assistant_response)$") "response" as category
+        | format if (event.name:~"^(codex[.])?(tool_decision|tool_result)$" or event.name:="codex.sandbox_outcome") "tool" as category
+        | format if (event.name:~"^(codex[.])?(api_request|api_error|api_refusal|sse_event|websocket_connect|websocket_request|websocket_event)$") "api" as category
+        | format if (event.name:="codex.turn_ttft" or (event.name:~"^(codex[.])?sse_event$" event.kind:="response.completed") or (agent:="gemini" event.name:="gemini_cli.api_response")) "usage" as category
+        | format if (event.name:in("codex.startup_phase", "codex.conversation_starts")) "internal" as category
+        | format if (agent:in("codex", "local-llm") event.name:="" ((scope.name:="codex_otel::events::session_telemetry" _msg:="runtime metrics reset skipped: runtime metrics snapshot reader is not enabled") or (scope.name:="codex_otel::auth_storage" _msg:="credential storage file fallback completed") or (scope.name:="codex_otel::metrics::client" _msg:="flushing OTEL metrics"))) "internal" as category
         | format "<success>" as result
         | format if (decision:*) "<decision>" as result
         | unpack_json if (arguments:*) from arguments fields (cmd)
@@ -212,7 +250,7 @@ in
         | format if (summary:="") "<prompt>" as summary
         | format if (summary:="") "<error>" as summary
         | format if (summary:="" agent:="codex") "<_msg>" as summary
-        ${newest "_time, agent, host, category, event.name, tool, result, duration_ms, summary, command, session, invocation, is_wrapper, output_truncated, response_truncated"}
+        ${newest "_time, agent, host, category, event.name, tool, result, duration_ms, summary, command, is_wrapper"}
       '';
       columns = [
         (column "Time" "時刻")
@@ -225,11 +263,7 @@ in
         (column "duration_ms" "所要時間（ms）")
         (column "summary" "要約")
         (column "command" "シェルコマンド")
-        (column "session" "セッション")
-        (column "invocation" "呼出ID")
         (column "is_wrapper" "外側のexec")
-        (column "output_truncated" "出力の省略")
-        (column "response_truncated" "応答の省略")
       ];
       overrides = [
         (colored "分類" categories)
@@ -277,5 +311,42 @@ in
         dedupStrategy = "none";
       };
     }
+    (
+      (table {
+        id = 3;
+        title = "日別トークン使用量（日本時間）";
+        y = 32;
+        h = 12;
+        query = tokenQuery;
+        maxLines = 1000;
+        numericFields = [
+          "input_tokens"
+          "output_tokens"
+        ];
+        columns = [
+          (column "Time" "日付")
+          (column "agent" "エージェント")
+          (column "input_tokens" "入力トークン")
+          (column "output_tokens" "出力トークン")
+        ];
+        overrides = [
+          {
+            matcher = {
+              id = "byName";
+              options = "日付";
+            };
+            properties = [
+              {
+                id = "unit";
+                value = "time:YYYY-MM-DD";
+              }
+            ];
+          }
+        ];
+      })
+      // {
+        description = "選択期間内の完了イベントを日本時間の日付で集計します。入力はキャッシュを含み、出力は各CLIの報告値です。未受信の日・送信元は表示しません。";
+      }
+    )
   ];
 }

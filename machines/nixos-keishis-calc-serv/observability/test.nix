@@ -107,6 +107,8 @@ pkgs.testers.runNixOSTest {
         finally:
             if server.execute("test -f /tmp/agent-activity.png")[0] == 0:
                 server.copy_from_vm("/tmp/agent-activity.png")
+            if server.execute("test -f /tmp/daily-tokens.png")[0] == 0:
+                server.copy_from_vm("/tmp/daily-tokens.png")
 
     with subtest("Provisioning and logs survive restart without duplicate dashboards"):
         server.succeed("systemctl restart victorialogs grafana")
