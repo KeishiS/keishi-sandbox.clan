@@ -2,6 +2,7 @@
 {
   imports = [
     ./storage.nix
+    ./openobserve.nix
     ../../modules/workstation/desktop
     ../../modules/services/private-hosts.nix
     ./agent-sandbox
