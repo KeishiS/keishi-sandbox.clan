@@ -45,6 +45,19 @@
           pkgs.shfmt
           pkgs.shellcheck
         ];
+        shellHook = ''
+          # エージェントのログ収集用パスワード
+          if [ -r "$HOME/.config/agent-telemetry/ingest-password" ]; then
+            otel_ingest_password=$(< "$HOME/.config/agent-telemetry/ingest-password")
+            otel_ingest_auth=$(
+              printf 'ingest:%s' "$otel_ingest_password" |
+                ${pkgs.coreutils}/bin/base64 |
+                ${pkgs.coreutils}/bin/tr -d '\n'
+            )
+            export OTEL_EXPORTER_OTLP_LOGS_HEADERS="Authorization=Basic $otel_ingest_auth"
+            unset otel_ingest_password otel_ingest_auth
+          fi
+        '';
       };
     };
 }
