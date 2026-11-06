@@ -13,11 +13,11 @@
         "treefmt-nix": "treefmt-nix"
       },
       "locked": {
-        "lastModified": 1793666229,
-        "narHash": "sha256-oU4Nzcqs+sH+1wEvgkMeJDLJBvQOUNFDQUWgA38zliM=",
-        "rev": "8dae6d51b85e1ba3eccdf0235bbeb99ef3c2fbbf",
+        "lastModified": 1793830806,
+        "narHash": "sha256-LoDLLYbPyZSWT54hukgw9aN2gi/2ybEHNNkrMTgq/Ew=",
+        "rev": "36a5a5fce74b926a44f9b41e12828e2d95802c4b",
         "type": "tarball",
-        "url": "https://git.clan.lol/api/v1/repos/clan/clan-core/archive/8dae6d51b85e1ba3eccdf0235bbeb99ef3c2fbbf.tar.gz?rev=8dae6d51b85e1ba3eccdf0235bbeb99ef3c2fbbf"
+        "url": "https://git.clan.lol/api/v1/repos/clan/clan-core/archive/36a5a5fce74b926a44f9b41e12828e2d95802c4b.tar.gz?rev=36a5a5fce74b926a44f9b41e12828e2d95802c4b"
       },
       "original": {
         "type": "tarball",
@@ -40,11 +40,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1791886485,
-        "narHash": "sha256-/+7ayxD7PeW6wMQiHw20UJHmSTGN8Y5HXbn0zG/EgoA=",
-        "rev": "8d4d36437f9fff6ecaa34872bd53c3ed09ef5464",
+        "lastModified": 1793680054,
+        "narHash": "sha256-mgAYYdxK9cHUT5mursNcD74oYmmO8s/wtIWdkCy7UOQ=",
+        "rev": "d4a3365fcec30f3f3fea9acfd4d5fe3162002c13",
         "type": "tarball",
-        "url": "https://git.clan.lol/api/v1/repos/clan/data-mesher/archive/8d4d36437f9fff6ecaa34872bd53c3ed09ef5464.tar.gz"
+        "url": "https://git.clan.lol/api/v1/repos/clan/data-mesher/archive/d4a3365fcec30f3f3fea9acfd4d5fe3162002c13.tar.gz"
       },
       "original": {
         "type": "tarball",
@@ -143,11 +143,11 @@
     },
     "nixpkgs-unstable": {
       "locked": {
-        "lastModified": 1793540411,
-        "narHash": "sha256-fiPJ88izTVucjeo2EQ3jk4aWmLg03I1D4vxnX2QjEgE=",
+        "lastModified": 1793726008,
+        "narHash": "sha256-jQp1wKvbwWdLBASTXkSi/VYmDJ5AbBi1WvcMt9HWJC8=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "0bb2eedc20e4739f29e8045034f2828ad7054f8f",
+        "rev": "1d060086d60cb76a40cf37109f979d88a5bd6396",
         "type": "github"
       },
       "original": {
