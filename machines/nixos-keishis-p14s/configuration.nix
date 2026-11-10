@@ -17,7 +17,6 @@
   services.fwupd.enable = true;
 
   hardware.keyboard.qmk.enable = true;
-  # InklucentでAndroidタブレットからのペン入力を仮想入力として生成。
   hardware.uinput.enable = true;
   users.users.keishis.extraGroups = [
     "plugdev"
