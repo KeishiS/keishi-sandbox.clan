@@ -9,6 +9,12 @@
 
 == 開発環境と検証
 
+全5台のシステムには NixOS 26.11 を使います。各端末の `system.stateVersion` は、
+既存データに関わる既定値を保つため、導入時の値を維持します。
+Clan CLI は Clan 26.05 が固定する Nixpkgs でビルドします。
+home の FIDO2 ディスク解除には、26.11 の起動設定に対応した disko を使います。
+これらの入力のリビジョンは `flake.lock` で固定しています。
+
 開発環境とformatterは `x86_64-linux` 向けに定義しています。
 `nix develop` でClan CLI、`cargo-make`、`shfmt`、`shellcheck` を使えるシェルを開きます。
 タスクは `Makefile.toml` で定義し、cargo-make付属の `makers` コマンドで実行します。
@@ -81,6 +87,14 @@ HTTPSの入口はLenovoのCaddyに集約し、calc-servのKanidmへTLSで中継�
 Kanidmのserver役割は `auth-server` タグのcalc-serv、proxy役割はLenovoに割り当てます。
 接続先と役割の割り当ては `clan.nix`、役割ごとの処理は `clanServices/kanidm`、
 グループ・OAuth2アプリの定義は `modules/identity/kanidm` で管理します。
+
+Kanidm 1.11 から 1.12 へ更新するときは、calc-serv で
+`kanidmd domain upgrade-check` が `PASS` になることを確認し、1.11 のデータベースの
+バックアップを保管します。復元にはバックアップ取得時と同じ版を使います。
+calc-serv に適用した後、`systemctl is-active kanidm` と
+`sudo -u kanidm kanidmd domain show` でサーバーの稼働とドメインレベル 16 を確認します。
+続いて lenovo と home に適用し、Kanidm ユーザーでの SSH ログインを確認します。
+バックアップ方法は https://kanidm.github.io/kanidm/stable/backup_and_restore.html[Kanidm の公式手順]を参照してください。
 認証サーバーとホームの保存先は、別々の端末に指定できます。
 
 サービス用のUID・GIDは `modules/service-accounts` にまとめ、
@@ -307,6 +321,25 @@ NFS・Kanidmのクライアントにはしません。旧アプリへの中継�
 == p14s
 
 p14sは、実機で確認したLVM・LUKS2・FIDO2、指紋認証、仮想カメラを段階的に移行します。
+
+=== Docker Sandboxes
+
+p14s には `docker-sbx` を導入します。コマンド名は `sbx` です。
+ローカルのサンドボックスは KVM で仮想マシンを起動するため、`keishis` を
+`kvm` グループに追加しています。既存の Podman と併用できます。
+適用後はログインし直し、一般ユーザーで次を実行します。
+
+[source,sh]
+----
+sbx version
+test -r /dev/kvm && test -w /dev/kvm
+----
+
+バージョンが 0.55.0 以上で、権限の確認が終了コード 0 なら、
+`sbx login` で Docker アカウントにログインできます。
+0.55.0 は認証情報の漏えいに対する修正版です。
+詳細は https://docs.docker.com/ai/sandboxes/install/[Docker の導入手順]と
+https://docs.docker.com/security/security-announcements/[セキュリティ告知]を参照してください。
 
 == Hyprlandのportal
 
