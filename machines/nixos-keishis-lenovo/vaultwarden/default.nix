@@ -1,14 +1,4 @@
-{
-  config,
-  inputs,
-  lib,
-  pkgs,
-  ...
-}:
-let
-  vaultwardenPackage =
-    inputs.nixpkgs-vaultwarden.legacyPackages.${pkgs.stdenv.hostPlatform.system}.vaultwarden;
-in
+{ config, lib, ... }:
 {
   clan.core.vars.generators.vaultwarden.prompts.environment = {
     description = "Vaultwardenの秘密情報を含む環境変数ファイル（旧vwEnv）";
@@ -18,8 +8,6 @@ in
 
   services.vaultwarden = {
     enable = true;
-    package = vaultwardenPackage;
-    webVaultPackage = vaultwardenPackage.webvault;
     domain = "key.keishi-sandbox.mytunnel.org";
     environmentFile = config.clan.core.vars.generators.vaultwarden.files.environment.path;
     backupDir = "/storage/vaultwarden/backup";
@@ -53,7 +41,7 @@ in
 
   assertions = [
     {
-      assertion = lib.versionAtLeast vaultwardenPackage.version "1.37.4";
+      assertion = lib.versionAtLeast config.services.vaultwarden.package.version "1.37.4";
       message = "Vaultwardenには1.37.4以降のセキュリティ修正版を使用してください。";
     }
   ];
