@@ -9,9 +9,6 @@
 
     # Vaultwardenのセキュリティ修正版を、Clan側の固定とは独立して更新。
     nixpkgs-vaultwarden.url = "github:NixOS/nixpkgs/nixos-26.11";
-
-    # Hyprlandのportalを、Clan側の固定とは独立して更新。
-    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
   };
 
   outputs =

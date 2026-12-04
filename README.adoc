@@ -341,18 +341,16 @@ test -r /dev/kvm && test -w /dev/kvm
 詳細は https://docs.docker.com/ai/sandboxes/install/[Docker の導入手順]と
 https://docs.docker.com/security/security-announcements/[セキュリティ告知]を参照してください。
 
-== Hyprlandのportal
+== Hyprlandのポータル
 
-p14s・home・calc-servでは、アプリの画面共有やスクリーンショットを仲介する
-`xdg-desktop-portal-hyprland` を `nixpkgs-unstable` から導入します。
-設定は `modules/workstation/gui/wayland/hyprland.nix` に置き、1.4.0以上を要求します。
-現在の `flake.lock` では1.4.1に固定しています。
+p14s・home・calc-serv では、アプリの画面共有とスクリーンショットに
+NixOS 標準の `xdg-desktop-portal-hyprland` を使い、ファイル選択には GTK を使います。
+`modules/workstation/gui/wayland/hyprland.nix` で、ポータルのバージョンが 1.4.0 以上であることを検査します。
 
-この入力を更新する場合は、次を実行して選択されるバージョンを確認します。
+次のコマンドで p14s に適用されるバージョンを確認できます。
 
 [source,sh]
 ----
-nix flake update nixpkgs-unstable
 nix eval --raw .#nixosConfigurations.nixos-keishis-p14s.config.programs.hyprland.portalPackage.version
 ----
 

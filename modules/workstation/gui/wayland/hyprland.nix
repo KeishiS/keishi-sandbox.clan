@@ -1,15 +1,7 @@
-{
-  config,
-  inputs,
-  lib,
-  pkgs,
-  ...
-}:
+{ config, lib, ... }:
 {
   programs.hyprland.enable = true;
   programs.hyprland.withUWSM = true;
-  programs.hyprland.portalPackage =
-    inputs.nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system}.xdg-desktop-portal-hyprland;
 
   assertions = [
     {
