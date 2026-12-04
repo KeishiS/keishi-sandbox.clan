@@ -68,17 +68,41 @@ in
     settings = {
       default_session = {
         # F3 でセッションを選択。未選択の場合は Hyprland を使用。
-        command = lib.mkDefault ''
-          ${pkgs.tuigreet}/bin/tuigreet \
-            --time \
-            --asterisks \
-            --remember \
-            --remember-user-session \
-            --cmd '${lib.getExe config.programs.uwsm.package} start -e -D Hyprland hyprland.desktop' \
-            --sessions ${sessions}/wayland \
-            --xsessions ${sessions}/x11 \
-            --xsession-wrapper ${startXSession}
-        '';
+        command =
+          let
+            sessionCommand = lib.escapeShellArgs [
+              (lib.getExe config.programs.uwsm.package)
+              "start"
+              "-e"
+              "-D"
+              "Hyprland"
+              "hyprland.desktop"
+            ];
+          in
+          lib.escapeShellArgs [
+            (lib.getExe pkgs.tuigreet)
+            "--time"
+            "--asterisks"
+            "--remember"
+            "--remember-user-session"
+
+            "--cmd" sessionCommand
+
+            "--sessions" "${sessions}/wayland"
+            "--xsessions" "${sessions}/x11"
+            "--xsession-wrapper" "${startXSession}"
+          ];
+        # command = lib.mkDefault ''
+        #   ${pkgs.tuigreet}/bin/tuigreet \
+        #     --time \
+        #     --asterisks \
+        #     --remember \
+        #     --remember-user-session \
+        #     --cmd '${lib.getExe config.programs.uwsm.package} start -e -D Hyprland hyprland.desktop' \
+        #     --sessions ${sessions}/wayland \
+        #     --xsessions ${sessions}/x11 \
+        #     --xsession-wrapper ${startXSession}
+        # '';
       };
     };
   };
