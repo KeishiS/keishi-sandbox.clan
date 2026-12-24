@@ -1,4 +1,20 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
+let
+  # 26.11 チャンネルに認証情報の漏えい対策版が届くまで、公式配布物を使う。
+  docker-sbx =
+    if lib.versionOlder pkgs.docker-sbx.version "0.55.0" then
+      pkgs.docker-sbx.overrideAttrs (
+        final: prev: {
+          version = "0.55.0";
+          src = pkgs.fetchurl {
+            url = "https://github.com/docker/sbx-releases/releases/download/v${final.version}/DockerSandboxes-linux-amd64.tar.gz";
+            hash = "sha256-grpQDg2hwTm87wd/FqMYQOBLGaDinjLeULD8jlX87AQ=";
+          };
+        }
+      )
+    else
+      pkgs.docker-sbx;
+in
 {
   imports = [
     ../../modules/workstation/laptop
@@ -19,6 +35,7 @@
   hardware.keyboard.qmk.enable = true;
   hardware.uinput.enable = true;
   users.users.keishis.extraGroups = [
+    "kvm"
     "plugdev"
     "uinput"
   ];
@@ -36,8 +53,10 @@
     extraSetFlags = [ "--accept-dns=false" ];
   };
 
+  nixpkgs.config.allowUnfreePackages = [ "docker-sbx" ];
   environment.systemPackages = with pkgs; [
     distrobox
+    docker-sbx
     pciutils
     podman-compose
     qmk

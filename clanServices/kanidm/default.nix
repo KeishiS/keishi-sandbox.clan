@@ -39,7 +39,7 @@
       nixosModule =
         { pkgs, ... }:
         {
-          services.kanidm.package = lib.mkDefault pkgs.kanidm_1_11;
+          services.kanidm.package = lib.mkDefault pkgs.kanidm_1_12;
           networking.hosts.${endpoints.proxy.address} = [ endpoints.server.domain ];
         };
     };

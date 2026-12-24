@@ -1,14 +1,11 @@
 {
   inputs = {
-    nixpkgs.follows = "clan-core/nixpkgs";
-
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+    # Clan CLI は Clan 26.05 が固定する Nixpkgs でビルドする。
     clan-core.url = "https://git.clan.lol/clan/clan-core/archive/26.05.tar.gz";
-
-    # Vaultwardenのセキュリティ修正版を、Clan側の固定とは独立して更新。
-    nixpkgs-vaultwarden.url = "github:NixOS/nixpkgs/nixos-26.05";
-
-    # Hyprlandのportalを、Clan側の固定とは独立して更新。
-    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
+    # 26.11 で廃止された initrd 設定を生成しない disko を使う。
+    clan-core.inputs.disko.url = "github:nix-community/disko";
+    clan-core.inputs.disko.inputs.nixpkgs.follows = "nixpkgs";
   };
 
   outputs =
@@ -17,7 +14,7 @@
       clan-core,
       nixpkgs,
       ...
-    }@inputs:
+    }:
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
@@ -25,7 +22,6 @@
       clan = clan-core.lib.clan {
         inherit self;
         imports = [ ./clan.nix ];
-        specialArgs = { inherit inputs; };
       };
     in
     {

@@ -25,7 +25,7 @@ in
       domain = "sandi05.com";
       dnsProvider = "cloudflare";
       environmentFile = config.clan.core.vars.generators.acme-cloudflare.files.environment.path;
-      dnsPropagationCheck = true;
+      dnsAuthoritativePropagationCheck = true;
     };
   };
 

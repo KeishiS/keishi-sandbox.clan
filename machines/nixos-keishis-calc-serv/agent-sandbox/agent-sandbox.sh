@@ -59,7 +59,7 @@ sandbox_home="$root/by-uid/$uid"
 projects="$root/projects/$uid"
 sessions="$root/sessions/$uid"
 if ((clean)); then
-    ((!gpu && !kvm && ${#scratch[@]} == 0 && $# == 0)) || die '--clean must be used alone'
+    ((! gpu && ! kvm && ${#scratch[@]} == 0 && $# == 0)) || die '--clean must be used alone'
 fi
 for dir in "$sandbox_home" "$projects" "$sessions"; do
     [[ ! -L $dir && -d $dir ]] || die "missing directory: $dir (ask an administrator to run: agent-sandbox-prepare $uid)"
